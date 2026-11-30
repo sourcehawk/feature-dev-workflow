@@ -9,7 +9,7 @@ description: Use when about to write, edit, or delete a comment in source code, 
 
 A comment is a claim that someone has to keep true for as long as the code lives. The compiler, the tests, and the running program check the code. Nothing checks the comment. **Write only the claims worth maintaining: the facts a reader needs and the code cannot show.**
 
-This skill decides whether a comment exists and what it holds. It decides what a doc comment must say. The skill `feature-dev-workflow:testing-a-feature` writes tests from what a doc comment promises, so a promise that is missing from the doc comment is a test that is missing. This skill does not set sentence style.
+This skill decides whether a comment exists and what it holds. It decides what a doc comment must say. The skill `feature-dev-workflow:testing-a-feature` writes tests from what a doc comment promises, so a promise that is missing from the doc comment is a test that is missing. This skill does not set sentence style, except for a parameter name in a sentence (§Doc comments).
 
 **The project's own comment standard comes first.** If the project documents one (in its instructions file, a style guide, or a project skill), follow it. Where it is silent, this skill is the default.
 
@@ -38,6 +38,20 @@ function next_retry_delay(attempt, config)
 A heading labeled "Contract" does not make the paragraph under it one. If it restates the branches of the body, or lists the fields the body reads without saying what the caller must supply or expect, it is still the algorithm under a different name.
 
 **Every precondition and every error that a caller must handle is part of the contract.** So is each result with a special meaning, such as an empty value. A doc comment that does not give one of them is incomplete, and the tests have nothing to check that promise against. Add it, in the fewest words that are true.
+
+**A sentence that holds a parameter name must read as English to a person who does not know which words are parameters.** Many parameter names are ordinary words, such as `name`, `role`, or `owner`, so a bare one reads as that word. Give it a noun and a word that marks it as a name: "a queue called name", "the user owner". It can stand without a noun only where the bare word already reads correctly: as a subject ("owner can read it") or as an object that needs no noun ("carries marker"). "The fewest words that are true" never removes the noun.
+
+```
+// BAD: "makes name a queue" is not English, and "the queue name" reads
+// as the name of a queue
+// open_queue makes name a queue that owner can read.
+// drain_queue empties the queue name and returns the message count.
+
+// GOOD: each name has a noun, or a slot that needs none
+// open_queue makes sure that a queue called name exists and that the
+// user owner can read it.
+// drain_queue empties the queue called name and returns the message count.
+```
 
 **The decision of the caller sets the size.** A doc comment holds what someone needs to call the declaration and to use what it gives back. A fact that does not change what the caller writes is not part of the contract, however true it is and however hard it was to learn.
 
@@ -123,6 +137,7 @@ When you see one of these in your own diff, stop and correct it before you conti
 | The doc comment repeats a fact that is at the line it constrains | Keep one copy. If the caller must handle the fact (a precondition, an error, a special result), keep it in the doc comment and delete the copy at the line. Otherwise keep it at the line and delete the copy in the doc comment |
 | A review found a case that the code gets wrong, and you added a paragraph about it | Fix the code. Add a comment only if the next reader would be caught by the same case. If the review shows that a comment that is already there is false about the code as it is now, correct that comment, and remove only the part that is false. If the review names a precondition, an error, or a special result that the contract lacks, add that fact in the fewest words that are true |
 | The doc comment is longer than the body, and it does not generate text that users read | Work out, for yourself, the caller decision that each paragraph serves. Keep a paragraph that serves a caller decision. Move a paragraph that serves none and that holds a fact that the code cannot show to the code that it constrains. Delete a paragraph that describes how the body works or that explains nothing |
+| A bare parameter name reads as an ordinary word ("makes name a queue", "creates the role role") | Give it a noun and a word that marks it as a name: "makes sure that a queue called name exists", "creates a role called role" |
 | The doc comment does not give an error or a precondition that the caller must handle | Add it, in the fewest words that are true |
 | A fix ships with a comment that it just made false | Correct the statement in the same change |
 | A cleanup deleted a constraint from outside the file | Put it back, in one or two lines beside the code that it constrains |
