@@ -53,11 +53,11 @@ git worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main
 cd .claude/worktrees/<slug>
 ```
 
-**When the project does not commit its planning files, keep them in the main checkout.** That is the case when the project's instructions say so, or when `git check-ignore docs/superpowers/states/x.md` prints the path. Git then protects nothing: ignored files do not count as changes, so a worktree that holds only such files looks clean, and a session exit, a cleanup, or `git worktree remove` can delete it with every planning file in it. So, from this step on:
+**When the project does not commit a planning file, keep that file in the main checkout.** Decide it for the spec, the plan, and the state file one by one: the project's instructions say that the file is not committed, or `git check-ignore --no-index <path of the file>` prints its path. A file that the project commits stays on the branch as usual, also when another one is local. Git does not protect a local file: ignored files do not count as changes, so a worktree that holds only such files looks clean, and a session exit, a cleanup, or `git worktree remove` can delete it with every planning file in it. So, from this step on:
 
-- Write the spec, the plan, and the state file under `docs/superpowers/` of the **main checkout** (the first entry of `git worktree list`), by absolute path, also when you work in a worktree. When that entry is a bare repository, ask the user for a directory that is outside every worktree.
-- Keep that one copy. Do not copy the files into a worktree. Record their absolute paths in the state file's frontmatter, and give those paths to every subagent and to each sub-skill that writes or reads one.
-- Wherever a skill of this flow says to commit, push, or delete-by-commit a planning file, save it in place, or delete it from disk, instead. Create and push the branch as usual. An ADR is committed as usual where the project tracks `docs/adrs/`.
+- Write each local file at its path under the **main checkout** (the first entry of `git worktree list`), by absolute path, also when you work in a worktree. When that entry is a bare repository, ask the user which worktree they keep, and use it as the main checkout for these files: a later session finds it in `git worktree list`.
+- Keep that one copy. Do not copy a local file into a worktree. Record the absolute path of each one in the state file's frontmatter, and give those paths to every subagent and to each sub-skill that writes or reads one.
+- Wherever a skill of this flow says to commit, push, or delete-by-commit a local file, save it in place, or delete it from disk, instead. Create and push the branch as usual. An ADR is committed as usual where the project tracks `docs/adrs/`.
 - Tell the user that the files exist only on this machine, and where.
 
 Either way, stay on `<type>/<slug>` for the rest of planning; every artifact commit lands there. Don't push yet — that happens at step 8, after the user approves the spec. `feature-dev-workflow:developing-a-feature` reuses this branch (and the worktree, if you created one); it never re-creates it off `origin/main`, and `main` receives the feature only through a PR.
@@ -144,7 +144,7 @@ Before handing off, create `docs/superpowers/states/YYYY-MM-DD-<slug>-state.md` 
 
 The state file is scratch (same lifecycle as the plan): tracked in git so it survives sessions / worktrees / machines, and deleted in the orchestrator's last commit once every sub-issue is closed and the feature has shipped. Update it as the work progresses — see `feature-dev-workflow:developing-a-feature` for the update choreography.
 
-In a project that does not commit its planning files, the state file goes in the main checkout (step 2), in place of the commit below; publish the branch as written. Otherwise, commit the spec, the plan, and the state file together as the planning artifact set on `<type>/<slug>` (created in step 2). Confirm you're not on `main`, then publish the branch so `feature-dev-workflow:developing-a-feature` can attach its integration worktree to it:
+A file that the project does not commit goes in the main checkout (step 2) and not in this commit. Commit the spec, the plan, and the state file, or those of them that the project commits, together as the planning artifact set on `<type>/<slug>` (created in step 2). Confirm you're not on `main`, then publish the branch so `feature-dev-workflow:developing-a-feature` can attach its integration worktree to it:
 
 ```
 git branch --show-current        # must be <type>/<slug>, never main
@@ -153,7 +153,7 @@ git push -u origin <type>/<slug>
 
 ### 9. Hand off to implementation
 
-Spec + plan + state file committed and pushed on `<type>/<slug>` (or kept in the main checkout, step 2), issues aligned, contracts written → invoke `feature-dev-workflow:developing-a-feature` to start the work. The state file is the entry-point artifact for every session that touches this feature afterward.
+Spec + plan + state file committed and pushed on `<type>/<slug>` (each local one kept in the main checkout, step 2), issues aligned, contracts written → invoke `feature-dev-workflow:developing-a-feature` to start the work. The state file is the entry-point artifact for every session that touches this feature afterward.
 
 ## Anti-patterns
 

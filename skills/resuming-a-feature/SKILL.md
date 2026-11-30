@@ -22,7 +22,7 @@ The state file is the resume contract, but a cold session that only knows "read 
 
 A user-provided path wins. Otherwise search every checkout: `ls docs/superpowers/states/` in the current directory, then in each worktree listed by `git worktree list`. A committed state file lives on its feature branch, so the main checkout usually has none; a state file that the project does not commit lives in the main checkout. Multiple candidates → ask which feature.
 
-**A state file that git does not track must not stay in a linked worktree.** When `git ls-files <path>` prints nothing and the file is in a worktree other than the main checkout, a session exit can delete it, because git sees that worktree as clean. Before anything else, move it, the spec, and the plan to the same paths in the main checkout, update the paths in its frontmatter to absolute ones, and work from there. When the main checkout already has a copy, compare the two and ask which one is current.
+**A planning file that the project does not commit must not stay in a linked worktree.** A session exit can delete it, because git sees a worktree that holds only such files as clean. Check the state file, the spec, and the plan one by one: the project's instructions say that the file is not committed, or `git check-ignore --no-index <path>` prints its path, and `git ls-files <path>` prints nothing. Before anything else, move each such file to the same path in the main checkout, update its path in the state file's frontmatter to the absolute one, and work from there. A file that git tracks, or that waits for its first commit, stays where it is. When the main checkout already has a copy, compare the two and ask which one is current. In a bare repository, the main checkout is the worktree that the user keeps (`feature-dev-workflow:planning-a-feature` step 2): if the frontmatter does not name it, ask.
 
 ### 2. Read it in full, then the plan and spec
 
@@ -63,7 +63,7 @@ One reconciled summary to the user: the feature, the phase, per-PR reality again
 
 Resume quality is determined before a session ends, not after the next one starts. At the end of every work burst — and always when the user signals a pause or a session end — refresh the state file's `## Pending snapshot`: the ordered next actions, each carrying what, where, which skill owns it, and what gates it, with enough context that a cold session could execute from the file alone. If the user has to hand-write a resume prompt reconstructing the state, the snapshot failed its job.
 
-A snapshot also fails when the file does not survive the session. Commit and push it; when the project does not commit it, refresh the copy in the main checkout, and move the file there first if it is still in a linked worktree (Step 1).
+A snapshot also fails when the file does not survive the session. Commit and push it; when the project does not commit it, refresh it in the main checkout, and move it there first if it is still in a linked worktree (Step 1).
 
 ## Red flags
 
