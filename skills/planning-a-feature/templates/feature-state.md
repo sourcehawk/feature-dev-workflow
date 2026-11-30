@@ -1,7 +1,7 @@
 <!--
 Orchestration state file for a planned feature. See ${CLAUDE_PLUGIN_ROOT}/skills/planning-a-feature/SKILL.md for when this is created and ${CLAUDE_PLUGIN_ROOT}/skills/developing-a-feature/SKILL.md for how it's updated during implementation.
 
-This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed). When the project does not commit this file, the spec, or the plan, that file lives in the main checkout instead, never in a worktree that a session made: use its absolute path, save it in place wherever a skill says to commit or push it, and delete it from disk where a skill says to delete it in a commit (see step 2 of the skill).
+This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed). When the project does not commit this file, the spec, or the plan, that file lives in the main checkout instead, never in a worktree that a session made: use its absolute path, save it in place wherever a skill says to commit or push it, and delete it from disk where a skill says to delete it in a commit (see step 2 of the skill). A relative spec or plan path in a local state file is a path in `feature_worktree`, on `feature_branch`.
 
 The `status:` field is one of: planning | foundational-wave | consumer-wave | review | merged.
 -->
@@ -11,8 +11,8 @@ feature: <slug>
 spec: docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md
 plan: docs/superpowers/plans/YYYY-MM-DD-<slug>-plan.md
 tracking_issue: #<epic-num>
-feature_branch: <type>/<slug>                # omit for single-PR features
-feature_worktree: .claude/worktrees/<slug>    # the main integration worktree; omit for single-PR
+feature_branch: <type>/<slug>                # omit for single-PR features, unless this file is local and the spec or plan is committed
+feature_worktree: .claude/worktrees/<slug>    # the main integration worktree; omit for single-PR, unless this file is local and the spec or plan is committed (then absolute)
 sub_pr_approval: autonomous                   # autonomous | manual; omit for single-PR (see developing-a-feature Step 2)
 sub_pr_review_loop: off                       # on | off; omit for single-PR (see developing-a-feature Step 2)
 sub_pr_target: feature-branch                 # feature-branch | main; omit for single-PR (see developing-a-feature Step 2)
@@ -89,7 +89,7 @@ The ordered next actions, refreshed at the end of every work burst and always wh
 For a fresh Claude session resuming this work: invoke `feature-dev-workflow:resuming-a-feature` — it executes the steps below, routes by the `status:` frontmatter, and works the `## Pending snapshot`. Fallback if that skill is unavailable:
 
 1. Read this state file in full.
-2. Read the plan at the path in the `plan:` frontmatter.
+2. Read the plan at the path in the `plan:` frontmatter. If this file is local, a relative path is a path in `feature_worktree`; when that worktree is missing, use `git show <feature_branch>:<path>`. The same holds for the spec.
 3. Read the spec at the path in the `spec:` frontmatter.
 4. Verify each open PR's actual state via `gh pr view <num>`.
 5. For each `in-progress` or `draft` row, `cd` to the worktree path and check `git status -sb` — an `ahead` count in the header means unpushed commits, and no upstream in the header means the branch was never pushed at all.
