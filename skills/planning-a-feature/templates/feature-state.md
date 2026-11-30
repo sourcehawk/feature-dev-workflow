@@ -1,7 +1,7 @@
 <!--
 Orchestration state file for a planned feature. See ${CLAUDE_PLUGIN_ROOT}/skills/planning-a-feature/SKILL.md for when this is created and ${CLAUDE_PLUGIN_ROOT}/skills/developing-a-feature/SKILL.md for how it's updated during implementation.
 
-This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed).
+This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed). In a project that does not commit its planning files, this file, the spec, and the plan live in the main checkout instead, never in a worktree: use their absolute paths, save this file in place wherever a skill says to commit or push it, and delete it from disk when the feature ships.
 
 The `status:` field is one of: planning | foundational-wave | consumer-wave | review | merged.
 -->

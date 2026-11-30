@@ -20,7 +20,9 @@ The state file is the resume contract, but a cold session that only knows "read 
 
 ### 1. Locate the state file
 
-A user-provided path wins. Otherwise search every checkout — state files live on feature branches, so the main checkout usually has none: `ls docs/superpowers/states/` in the current directory, then in each worktree listed by `git worktree list`. Multiple candidates → ask which feature.
+A user-provided path wins. Otherwise search every checkout: `ls docs/superpowers/states/` in the current directory, then in each worktree listed by `git worktree list`. A committed state file lives on its feature branch, so the main checkout usually has none; a state file that the project does not commit lives in the main checkout. Multiple candidates → ask which feature.
+
+**A state file that git does not track must not stay in a linked worktree.** When `git ls-files <path>` prints nothing and the file is in a worktree other than the main checkout, a session exit can delete it, because git sees that worktree as clean. Before anything else, move it, the spec, and the plan to the same paths in the main checkout, update the paths in its frontmatter to absolute ones, and work from there. When the main checkout already has a copy, compare the two and ask which one is current.
 
 ### 2. Read it in full, then the plan and spec
 
@@ -28,7 +30,7 @@ Everything: frontmatter (`status`, the `sub_pr_*` configuration, branch/worktree
 
 ### 3. Verify before trusting
 
-The state file is authoritative for intent, decisions, pointers, and recorded user configuration; live git/GitHub/filesystem are authoritative for every mutable fact. On disagreement, reality wins — reconcile the state file first (commit and push it) before proposing any mutation.
+The state file is authoritative for intent, decisions, pointers, and recorded user configuration; live git/GitHub/filesystem are authoritative for every mutable fact. On disagreement, reality wins — reconcile the state file first (commit and push it, or save it in place when the project does not commit it) before proposing any mutation.
 
 | Trust from the file | Verify against live sources |
 | ------------------- | --------------------------- |
@@ -60,6 +62,8 @@ One reconciled summary to the user: the feature, the phase, per-PR reality again
 ## The Pending snapshot contract (producing side)
 
 Resume quality is determined before a session ends, not after the next one starts. At the end of every work burst — and always when the user signals a pause or a session end — refresh the state file's `## Pending snapshot`: the ordered next actions, each carrying what, where, which skill owns it, and what gates it, with enough context that a cold session could execute from the file alone. If the user has to hand-write a resume prompt reconstructing the state, the snapshot failed its job.
+
+A snapshot also fails when the file does not survive the session. Commit and push it; when the project does not commit it, refresh the copy in the main checkout, and move the file there first if it is still in a linked worktree (Step 1).
 
 ## Red flags
 
