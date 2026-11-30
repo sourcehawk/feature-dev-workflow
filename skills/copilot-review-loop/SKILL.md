@@ -69,7 +69,7 @@ digraph review_loop {
     "Triage every finding: posted\n+ suppressed (receiving-code-review)" [shape=box];
     "Address: apply correct, push back on wrong" [shape=box];
     "New actionable findings\nOR unresolved threads?" [shape=diamond];
-    "Cap reached?" [shape=diamond];
+    "Findings only repeat or contradict\nearlier ones, or the user's\nround limit is reached?" [shape=diamond];
     "Done: clean" [shape=doublecircle];
     "Stop, report what remains" [shape=box];
 
@@ -83,9 +83,9 @@ digraph review_loop {
     "Wait in BACKGROUND for new review" -> "Triage every finding: posted\n+ suppressed (receiving-code-review)";
     "Triage every finding: posted\n+ suppressed (receiving-code-review)" -> "Address: apply correct, push back on wrong";
     "Address: apply correct, push back on wrong" -> "New actionable findings\nOR unresolved threads?";
-    "New actionable findings\nOR unresolved threads?" -> "Cap reached?" [label="yes"];
-    "Cap reached?" -> "Capture watermark, request Copilot" [label="no"];
-    "Cap reached?" -> "Stop, report what remains" [label="yes"];
+    "New actionable findings\nOR unresolved threads?" -> "Findings only repeat or contradict\nearlier ones, or the user's\nround limit is reached?" [label="yes"];
+    "Findings only repeat or contradict\nearlier ones, or the user's\nround limit is reached?" -> "Capture watermark, request Copilot" [label="no"];
+    "Findings only repeat or contradict\nearlier ones, or the user's\nround limit is reached?" -> "Stop, report what remains" [label="yes"];
     "New actionable findings\nOR unresolved threads?" -> "Done: clean" [label="no"];
 }
 ```
@@ -154,9 +154,16 @@ Stop and declare clean when **all** hold:
 
 A loop that ends with a PR body — or tracking issue — contradicting its own diff is not clean, even with every thread resolved.
 
-**Safety cap: 3 request→address rounds.** If the loop has not converged by the cap, **stop** and report what remains unresolved. Do not raise the cap to keep going — non-convergence (Copilot surfacing churny or contradictory nits round after round) is a signal to hand back to the user, not to loop harder. Only count a review as "clean" if it arrived *after* your last push; a review from before the push is stale and must not end the loop.
+**The findings decide when to stop, not a count of rounds.** When a round held at least one new finding that you verified as correct, fix it and go another round, however many rounds came before. A loop that finds a real defect in each round still converges, also when the defect is in code that an earlier round changed, and a stop there leaves the newest fixes unreviewed. When the user set a limit on rounds, stop at that limit and report what remains.
 
-**Stop early if a re-request can't be triggered.** Separate from the convergence cap: if a round's re-request (Step 6) produces no new review before the wait times out, stop and report rather than retrying blindly. Re-review is not reliably automatable; the durable fix is the on-push Copilot ruleset. Also expect that when a re-review *does* fire, Copilot may repeat comments you already addressed or dismissed — re-verify against the current diff rather than assuming a repeated comment is a new problem.
+**Stop when the loop only repeats itself.** Two kinds of finding show it, and neither is a reason for another round:
+
+- **A repeat**: it asks again for what you already declined, in any wording, and no change since then makes it valid. Reply with a link to the earlier answer and resolve the thread. A review of the head that holds nothing else is clean.
+- **A contradiction**: it asks to undo a change that an earlier finding asked for. Do not apply it and do not choose a side by editing again: handle it as pushback (§Pushback handling depends on the calling context). When a round holds nothing but contradictions and repeats, stop and report the two positions.
+
+Only count a review as "clean" if it arrived *after* your last push; a review from before the push is stale and must not end the loop.
+
+**Stop early if a re-request can't be triggered.** Separate from the convergence test: if a round's re-request (Step 6) produces no new review before the wait times out, stop and report rather than retrying blindly. Re-review is not reliably automatable; the durable fix is the on-push Copilot ruleset. Also expect that when a re-review *does* fire, Copilot may repeat comments you already addressed or dismissed — re-verify against the current diff rather than assuming a repeated comment is a new problem.
 
 ## Pushback handling depends on the calling context
 
@@ -196,7 +203,8 @@ Not every GitHub mutation in the loop is the same kind of action, and conflating
 | "The command exited 0, so Copilot is reviewing" | `gh pr edit` can exit 0 without attaching. Confirm via `reviewRequests` before waiting. |
 | "Copilot suggested it, so apply it" | Copilot is confidently wrong often. Triage via `receiving-code-review`; verify before applying. |
 | "The finding says the doc comment is incomplete, so I extend it" | A finding is input to judge. `feature-dev-workflow:addressing-review-feedback` finds its case first: a fact that a caller needs is added, and a description of how the body works is declined. Its script runs before the push. |
-| "Still finding nits — one more round" | Past the 3-round cap, non-convergence is a signal to hand back, not to loop harder. |
+| "This is the third round, or the sixth, so I stop and report the last findings" | The count is not evidence. A new finding that you verified as correct gets its fix and another round. Only a limit that the user set ends the loop by number. |
+| "Copilot asks for the helper that it told me to inline, so I extract it again" | A contradiction is pushback, and a repeat gets a link to the earlier answer. A round that holds nothing else ends the loop. |
 | "A Copilot review exists, so we're clean" | Only a review *after your last push* counts. An earlier-round review is stale. |
 | "The review says it generated no new comments, so the round was empty" | That headline counts only what Copilot *posted*. The body's `Suppressed comments (N)` block carries findings with no thread attached, and a review can suppress every finding it made. Read the body. |
 | "The suppressed findings have no thread, so there's nothing to record" | Nowhere to reply is not nothing to record. One PR-level comment per round, naming each suppressed finding and its disposition. |
