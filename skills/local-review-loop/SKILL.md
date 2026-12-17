@@ -25,13 +25,20 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 
 1. **Commit everything.** The reviewer reads committed history. Run the project's tests first: a round on code that does not pass its tests reviews the wrong thing.
 2. **Find the range.** `git fetch origin`, then `BASE=$(git merge-base origin/<target> HEAD)`, where `<target>` is the branch that the PR targets. Each round reviews the whole range `$BASE..HEAD`, not only the last fix: a fix can break code that an earlier round passed.
-3. **Dispatch a fresh reviewer.** Fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access. A new agent each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. The prompt carries:
+3. **Get a fresh review.** A new reviewer each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. Give the reviewer this context:
     - The scope: the tracking issue and its acceptance criteria, or the user's request, and what is out of scope.
     - The setting: the facts about how the code runs that decide which failures can happen. Who calls it, how often, at what scale, with which concurrency, and across which trust boundary.
     - The range.
     - The declined list: each finding that earlier rounds declined, with its reason.
 
-    If you cannot dispatch an agent, review the range yourself with the same prompt. Say in your report that the review was not independent.
+    Choose the reviewer in this order:
+    1. If the project's or the user's instructions name a skill or command for code review, use it.
+    2. If the user has a skill installed that reviews a diff for defects, use it. Look for it in your list of available skills. A skill that only simplifies code or only checks style is not a defect review.
+    3. Otherwise, fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access.
+
+    When you use the user's skill, run it on the range. Give it the context above as its arguments, or in the prompt of the subagent that runs it. Use its default depth unless the user's instructions name another. If it cannot take the context, run it anyway: step 4 still sorts its findings. If its severity labels differ from high, medium, and low, map each finding with the definitions in the template. A finding that the skill itself marks as not caused by this change fails the second question of step 4.
+
+    If you cannot dispatch an agent and no review skill is installed, review the range yourself with the template. Say in your report that the review was not independent.
 4. **Sort each high and medium finding with the four questions.** **REQUIRED SUB-SKILL:** `superpowers:receiving-code-review` for the first question. When every answer is yes, the finding is a must-fix:
 
     | Question | A "no" looks like |
@@ -67,6 +74,7 @@ If a round after the third still holds a must-fix finding, tell the user what ea
 | --- | --- |
 | "The tests pass, so the PR is ready to open" | Tests check what you thought of. A fresh reviewer finds what you did not, in minutes instead of a PR round. Run the loop. |
 | "I wrote it carefully, so I can review it myself" | The author reads the code as it was meant to be. A fresh agent reads it as it is. Dispatch one. |
+| "The plugin has its own reviewer prompt, so I use that" | The user installed a review skill for a reason. Use it, with the scope, the setting, and the declined list. The template is the fallback. |
 | "The reviewer marked it high, so I fix it" | Severity is the reviewer's guess about impact. The four questions decide. A high finding in code that the diff does not touch is declined. |
 | "It is a good idea, so I add it while I am here" | A good idea that the scope does not ask for is a new feature. Decline it and give it to the user as a follow-up. |
 | "It can happen in theory" | The question is whether it can happen in this setting. Name the caller or the input that causes it. If you cannot, decline it. |

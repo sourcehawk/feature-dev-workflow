@@ -1,5 +1,5 @@
 <!--
-The prompt for the fresh reviewer agent of one round of feature-dev-workflow:local-review-loop. Fill each {PLACEHOLDER}, then send everything below the line. Give the agent read access only. Do not add your reasons for the code, the history of earlier rounds beyond the declined list, or what you expect it to find.
+The prompt for the fresh reviewer agent of one round of feature-dev-workflow:local-review-loop, when no review skill of the user is available (see step 3 of that skill). Fill each {PLACEHOLDER}, then send everything below the line. Give the agent read access only. Do not add your reasons for the code, the history of earlier rounds beyond the declined list, or what you expect it to find.
 -->
 
 ---
