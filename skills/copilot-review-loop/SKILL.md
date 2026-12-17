@@ -56,6 +56,19 @@ Copilot code review runs at one of two effort levels. **Lite** is the default: f
 
 **The review body is the only record of the level, and not every review carries it.** A review can state its level in a labelled line of its body, `**Review effort:** <level>`, sometimes after an emoji and not always as the last line. Step 4 reads the body each round: when that line is present, report the level it states and name the line as your source. When it is absent, say that this review does not state its level, and report none. A missing line does not mean lite, a mention of effort elsewhere in the body is not the line, and how thorough the review looks is evidence of nothing.
 
+## When the host forwards review comments, only request the review
+
+Some hosts watch the PR and send each new review comment into the session as a message, and say in their instructions how to answer it. When your instructions say that review feedback arrives this way, or such a message already arrived, the host runs the loop's waiting and delivery, and the loop's own GitHub work shrinks to requesting the review. Run the loop below with these changes:
+
+- **The forwarded message is the round's trigger.** Do not launch the wait script, do not poll `/pulls/<pr>/reviews`, and do not list review threads to find new comments. When a forwarded comment arrives, go to Step 4 with it.
+- **Answer each comment the way the host's instructions say, and only that way.** Its reply channel replaces the threaded `gh api .../replies` reply of Step 5 (b). Do not post both: the second reply duplicates the first on the PR. Resolve the thread with `resolveReviewThread` only when the host's instructions do not say that the host resolves it. If the forwarded message carries no thread id, look up the id of that comment's thread to resolve it. When a comment needs the user's decision and the host names a way to ask the user, use that way for the pushback.
+- **The review body is still yours to read, once per review.** When the forwarded messages do not carry the review body, read it once with the Step 4 command when the first comment of a new review arrives. Its suppressed findings and its effort line come only from there, and their dispositions still go in the round's PR-level comment. This is one read per review, not a poll.
+- **After you push the round's fixes, request the review, then end your turn.** On a repo that auto-reviews on push, the push is the request, so do nothing more. On a repo that does not, re-request with remove-then-re-add and confirm that Copilot attached (Steps 1 and 2). Do not wait: the host wakes the session with the next review's comments.
+- **A review with no posted comments sends you nothing, so do not claim clean from silence.** Report that you pushed the fixes and requested a review, and that the host will forward any new findings. A new forwarded comment starts the next round. The termination rules below still decide each round's findings: a repeat, a contradiction, and the user's round limit stop the loop the same way.
+- **When the user asks whether the PR is clean, or resumes the loop, read the reviews once with the Step 4 command.** A Copilot review newer than your last push with no posted and no suppressed findings is clean. A review newer than the push that only suppressed findings starts a round from its body. No review newer than the push means the request has not produced one yet: say so, and on a repo that does not auto-review on push, re-request once more. If that one also produces nothing by the next time you look, stop and recommend the on-push ruleset as Step 6 does.
+
+When nothing says that the host forwards review comments, run the loop below as written.
+
 ## The loop
 
 ```dot
@@ -199,6 +212,8 @@ Not every GitHub mutation in the loop is the same kind of action, and conflating
 | "I'll `gh api .../requested_reviewers` to add Copilot" | That endpoint rejects Copilot (422). Only `gh pr edit --add-reviewer "@copilot"` works. |
 | "I'll `sleep` in a loop until the review lands" | Foreground sleep is blocked and freezes the session. Use the background wait script; the harness wakes you. |
 | "I'm a subagent and may not be woken, so I'll background a second loop that tells me when the wait script ends" | The second loop has the same wake problem, and a `pgrep -f` loop on the script's name matches itself and never ends. On each wake, read the task's exit code and output file. With no wake at all, run the script in the foreground with a timeout below the tool's limit. |
+| "The host forwards the comments, but I'll also run the wait script and list the threads to be safe" | The host's message is the round's trigger. Your own wait and fetch triage the same comments twice. Request the review, end your turn, and read only the review body, once per review. |
+| "I answered through the host's tool, and the skill says to reply with `gh api`, so I do both" | The host's reply channel replaces the threaded reply. Two replies duplicate on the PR. |
 | "The round is done, so I can report back" | Not while a background shell you started still runs. Stop it first, or the finished agent stays alive. |
 | "The command exited 0, so Copilot is reviewing" | `gh pr edit` can exit 0 without attaching. Confirm via `reviewRequests` before waiting. |
 | "Copilot suggested it, so apply it" | Copilot is confidently wrong often. Triage via `receiving-code-review`; verify before applying. |
