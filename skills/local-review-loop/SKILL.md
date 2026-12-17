@@ -25,7 +25,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 
 1. **Commit the change and verify it.** Stage the files of the change by name and commit them. If the working tree still holds edits that are not part of the change, stop and ask the user, or the agent that dispatched you, what to do with them: the tests and the comment checks of the loop read the working tree. Then run the project's tests. **REQUIRED SUB-SKILL:** `feature-dev-workflow:bounding-heavy-commands` before you run them, here and in each round.
 2. **Find the base.** Run `git fetch <remote>`, then `git merge-base <remote>/<target> HEAD`, where `<target>` is the branch that the PR targets and `<remote>` is the remote that holds it: `origin` in most clones, the upstream remote in a fork. Write the commit that it prints into your notes. A shell variable does not last until the next command.
-3. **Start the declined list.** It is empty, unless the state file of the feature holds a declined list from an earlier loop on this branch. Then start with that list.
+3. **Start the declined list and the round count.** Both start empty, unless the state file of the feature has a `## Local review` section from an earlier loop on this branch. Then start from that section: its rounds count toward the stop after round three.
 
 ## One round
 
@@ -44,7 +44,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 
     Each finding that fails a question goes on the declined list with the question and a one-line reason. The reviewer's severity does not change the answers: a high finding that this change neither causes nor makes worse is still declined. A defect in code that the diff does not touch can still be one that this change makes worse, for example when a new caller now reaches it. A low finding never makes a round a must-fix round. In a round that has a must-fix finding, also fix each low finding that passes the four questions, is in code that this change wrote, and has a small fix.
 4. **If no finding is a must-fix, the round is clean.** Go to §When to stop.
-5. **If the branch is the feature branch of a multi-PR feature, do not fix on it.** Hand all must-fix findings of the round, and the declined list, to `feature-dev-workflow:developing-a-feature` Step 5, and end the loop. A loop that ends here is not clean.
+5. **If the branch is the feature branch of a multi-PR feature, do not fix on it.** Write the round count and the declined list into the `## Local review` section of the state file. Hand all must-fix findings of the round to `feature-dev-workflow:developing-a-feature` Step 5, and end the loop. A loop that ends here is not clean.
 6. **Fix each must-fix finding.** **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
 7. **Verify and commit.** Run the project's tests, lint, and type check. Stage the files of the fix by name and commit them with the project's commit convention. Then start the next round.
 
