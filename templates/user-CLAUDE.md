@@ -24,6 +24,7 @@ This file applies to every project. A project's own `CLAUDE.md` comes first wher
 | Write, edit, or delete a comment in code, or review a diff that changes comments | `feature-dev-workflow:writing-code-comments` |
 | Write or update public docs: README, usage guide, tutorial, API reference | `feature-dev-workflow:writing-docs` |
 | Create, edit, or comment on a GitHub issue | `feature-dev-workflow:writing-github-issues` |
+| Open a pull request ready for review, or flip a draft to ready: review the change locally until clean first | `feature-dev-workflow:local-review-loop` |
 | Open or edit a pull request | `feature-dev-workflow:opening-a-pull-request` |
 | Act on review feedback (Copilot, a person, or a local review), and again before every push of a review fix | `feature-dev-workflow:addressing-review-feedback` |
 | Run a review loop on a PR until it is clean | `feature-dev-workflow:copilot-review-loop` |

@@ -18,7 +18,8 @@ flowchart TD
     IssueOne --> PlanS[Write the plan<br/>ordered tasks · dependencies]
     PlanS --> Build[Implement directly<br/>test-first · one commit per task]
     Build --> VerifyS[Verify green<br/>tests · lint · typecheck<br/>each through the memory queue]
-    VerifyS --> PR1[Open PR → main<br/>Fixes / Closes the issue]
+    VerifyS --> LocalS[Local review loop<br/>fresh reviewer each round<br/>until no real high or medium finding]
+    LocalS --> PR1[Open PR → main<br/>Fixes / Closes the issue]
 
     Shape -->|many PRs| Epic[File an epic<br/>+ one sub-issue per PR, linked]
     Epic --> PlanM[Write the plan<br/>+ contracts between parallel PRs]
@@ -28,7 +29,8 @@ flowchart TD
     Merge --> Done{All sub-PRs<br/>merged?}
     Done -->|next wave| Wave
     Done -->|yes| VerifyM[Verify the integrated branch<br/>green end to end, through the memory queue]
-    VerifyM --> PR2[Open the integration PR<br/>feature → main · Closes the epic]
+    VerifyM --> LocalM[Local review loop<br/>over the whole feature]
+    LocalM --> PR2[Open the integration PR<br/>feature → main · Closes the epic]
 
     PR1 --> Ship([External review → act on the feedback,<br/>comments checked for growth → merge<br/>plan + state torn down in the same diff])
     PR2 --> Ship
@@ -49,6 +51,7 @@ Invoke `feature-dev-workflow:planning-a-feature` at conception. It and the `**RE
 | Public-facing docs for what the feature changed (once structurally complete) | `feature-dev-workflow:writing-docs` |
 | Verify-before-done | `superpowers:verification-before-completion` |
 | Run tests, lint, builds, and other heavy commands without exhausting the machine | `feature-dev-workflow:bounding-heavy-commands` |
+| Review the change locally until clean, before a PR opens ready or flips ready | `feature-dev-workflow:local-review-loop` |
 | Open / flip pull requests | `feature-dev-workflow:opening-a-pull-request` |
 | Loop a PR through automated (Copilot) review until clean (opt-in) | `feature-dev-workflow:copilot-review-loop` |
 | Act on review feedback without growing comments into a second account of the code (every round of a review) | `feature-dev-workflow:addressing-review-feedback` |

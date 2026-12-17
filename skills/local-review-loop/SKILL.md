@@ -1,0 +1,77 @@
+---
+name: local-review-loop
+description: Use when a change is about to go up for review in a pull request, such as before `gh pr create` for a PR that is ready for review or before flipping a draft PR to ready, or when asked to review a branch locally until it is clean.
+---
+
+# local-review-loop
+
+## Overview
+
+A review round on a pull request costs a push, a CI run, and a wait for the reviewer, often many minutes and sometimes hours. A local round costs a few minutes. So the defects that a reviewer will find get found and fixed before the PR opens, and the review on the PR finds little.
+
+**The loop:** a fresh reviewer agent reviews the whole diff. You sort its findings with four questions and fix each finding that passes all four. Then a new fresh reviewer reviews again. The loop ends on the first round in which no high or medium finding passes the four questions.
+
+## When to run it
+
+- Before `gh pr create` for a PR that opens ready for review.
+- Before you flip a draft PR to ready.
+- When the user asks for a local review of a branch until it is clean.
+
+A draft PR that opens early for direction feedback does not need the loop yet. The loop runs before that draft flips to ready.
+
+If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feature-dev-workflow:fanning-out-with-worktrees` (Step 5, item 2) is its local review. Do not run this loop on it as well.
+
+## One round
+
+1. **Commit everything.** The reviewer reads committed history. Run the project's tests first: a round on code that does not pass its tests reviews the wrong thing.
+2. **Find the range.** `git fetch origin`, then `BASE=$(git merge-base origin/<target> HEAD)`, where `<target>` is the branch that the PR targets. Each round reviews the whole range `$BASE..HEAD`, not only the last fix: a fix can break code that an earlier round passed.
+3. **Dispatch a fresh reviewer.** Fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access. A new agent each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. The prompt carries:
+    - The scope: the tracking issue and its acceptance criteria, or the user's request, and what is out of scope.
+    - The setting: the facts about how the code runs that decide which failures can happen. Who calls it, how often, at what scale, with which concurrency, and across which trust boundary.
+    - The range.
+    - The declined list: each finding that earlier rounds declined, with its reason.
+
+    If you cannot dispatch an agent, review the range yourself with the same prompt. Say in your report that the review was not independent.
+4. **Sort each high and medium finding with the four questions.** **REQUIRED SUB-SKILL:** `superpowers:receiving-code-review` for the first question. When every answer is yes, the finding is a must-fix:
+
+    | Question | A "no" looks like |
+    | --- | --- |
+    | Is it true about the code as it is now? | The code already handles the case, or the reviewer misread it. |
+    | Does this change cause it or make it worse? | The defect is in code that the diff does not touch, and the diff does not make it more likely. |
+    | Can it happen in this setting? | A race in a program with one thread, a hostile input on a path that only trusted code calls, a load the system never sees. |
+    | Does it need a fix, and not a new feature or a preference? | A new option, a new output format, a style that the project's conventions do not ask for. |
+
+    Each finding that fails a question goes on the declined list with the question and a one-line reason. The reviewer's severity does not change the answers: a high finding about code that the diff does not touch is still declined. A low finding never makes a round a must-fix round. When a low finding is in code that this change wrote and its fix is small, fix it. Otherwise leave it.
+5. **Fix each must-fix finding.** **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push, so its steps 10 and 11 end with the commit. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
+6. **Verify and commit.** Run the project's tests, lint, and type check. **REQUIRED SUB-SKILL:** `feature-dev-workflow:bounding-heavy-commands` before you run them. Commit the fixes with the project's commit convention.
+7. **Go to the next round**, or stop.
+
+## When to stop
+
+Stop on the first round in which no high or medium finding is a must-fix. The rounds before it do not count toward anything: the findings decide, not a number. When the user set a limit on rounds, stop at that limit and report what remains. When the user tells you to stop the loop or to open the PR now, that is a limit too: finish the commit of the fix in progress, then stop. Tell the user each must-fix finding that is not fixed, and open the PR.
+
+A finding can repeat one on the declined list, in any wording. Decline it again with the earlier reason. If a change since then makes it valid, sort it again. A finding that asks to undo the fix of an earlier round is a contradiction: do not change the code again. If you are in an interactive session, show the user both positions and let them decide. If you are an autonomous subagent, report both positions to the agent that dispatched you.
+
+If a round after the third still holds a must-fix finding, tell the user what each round found, and go on. Findings that keep coming in new places often point at a design problem that a patch does not reach. The user can decide to stop and rethink.
+
+## After the loop
+
+- Open the PR, or flip it ready, through `feature-dev-workflow:opening-a-pull-request`.
+- Your sorting table stays in your own notes. It does not go in the PR body, a commit message, or a PR comment. When an orchestrator dispatched you, it goes in your report to the orchestrator.
+- Give the user, in your report, each declined finding that is real but out of scope, as a possible follow-up. Do not file an issue for it without the user's confirmation.
+- A clean local loop does not replace the review on the PR. It makes that review short. When the user asked for `feature-dev-workflow:copilot-review-loop`, run it after the PR opens, as before.
+
+## Red flags
+
+| Thought | Reality |
+| --- | --- |
+| "The tests pass, so the PR is ready to open" | Tests check what you thought of. A fresh reviewer finds what you did not, in minutes instead of a PR round. Run the loop. |
+| "I wrote it carefully, so I can review it myself" | The author reads the code as it was meant to be. A fresh agent reads it as it is. Dispatch one. |
+| "The reviewer marked it high, so I fix it" | Severity is the reviewer's guess about impact. The four questions decide. A high finding in code that the diff does not touch is declined. |
+| "It is a good idea, so I add it while I am here" | A good idea that the scope does not ask for is a new feature. Decline it and give it to the user as a follow-up. |
+| "It can happen in theory" | The question is whether it can happen in this setting. Name the caller or the input that causes it. If you cannot, decline it. |
+| "The fix was small, so I only review the fix" | A fix can break code that an earlier round passed. Each round reviews the whole range. |
+| "The same reviewer knows the context, so I ask it again" | It also knows its own earlier findings and your answers, and it stops looking. A new reviewer each round. |
+| "This is round four, so I stop and open the PR" | The count is not evidence. A must-fix finding gets its fix and another round, unless the user set a limit. |
+| "The user said to open the PR now, but the skill says the findings decide" | The user's instruction is a limit. Stop, name each must-fix finding that is not fixed, and open the PR. |
+| "The reviewer will raise the declined points again, so I just fix them" | Give it the declined list. A repeat gets the earlier reason, not a change. |
