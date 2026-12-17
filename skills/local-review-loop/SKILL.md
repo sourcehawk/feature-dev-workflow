@@ -31,7 +31,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
     - The range.
     - The declined list: each finding that earlier rounds declined, with its reason.
 
-    Choose the reviewer in this order. The reviewer only reads: a skill that commits, pushes, posts to GitHub, requests a review on a PR, or opens a PR is never the reviewer, whatever its name.
+    Choose the reviewer in this order. The reviewer only reads. A skill whose purpose is to commit, push, post to GitHub, request a review on a PR, or open a PR is never the reviewer, whatever its name. A review skill that does one of these only behind an option is a reviewer: run it without that option.
     1. If the project's or the user's instructions name a skill or command for a local review of a diff, use it.
     2. If the user has a skill installed for a general review of a diff for defects, use it. Look for it in your list of available skills. A skill that covers one area only (such as security), only simplifies code, or only checks style is not a general review.
     3. Otherwise, fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access.
@@ -57,7 +57,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 
 Stop on the first round in which no high or medium finding is a must-fix. The rounds before it do not count toward anything: the findings decide, not a number. When the user set a limit on rounds, stop at that limit and report what remains. When the user tells you to stop the loop, that is a limit too: finish the commit of the fix in progress, then stop, and tell the user each must-fix finding that is not fixed. When the user tells you to open the PR now, do the same, then go on with §After the loop.
 
-A finding can repeat one on the declined list, in any wording. Decline it again with the earlier reason. If a change since then makes it valid, sort it again. A finding that asks to undo the fix of an earlier round is a contradiction: do not change the code again. If you are in an interactive session, show the user both positions and let them decide. If you are an autonomous subagent, report both positions to the agent that dispatched you.
+A finding can repeat one on the declined list, in any wording. Decline it again with the earlier reason. If a change since then makes it valid, sort it again. A finding that asks to undo the fix of an earlier round is a contradiction: do not change the code again. If you are in an interactive session, show the user both positions and let them decide. If you are an autonomous subagent, report both positions to the agent that dispatched you. Either way, wait for the decision: the round is not clean until it comes.
 
 If a round after the third still holds a must-fix finding, tell the user what each round found, and go on. If you are an autonomous subagent, report it to the agent that dispatched you, and wait for its decision. Findings that keep coming in new places often point at a design problem that a patch does not reach. The user can decide to stop and rethink.
 
