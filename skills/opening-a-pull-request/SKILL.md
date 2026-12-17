@@ -14,7 +14,7 @@ Three moments:
 - **Flipping to ready, or opening a PR straight to ready**, when the work is done. Body follows the ready shape.
 - **Reconciling an open PR's body** when commits have landed since the body was last written and it no longer matches what the diff does — review-driven changes, follow-up commits, a scope shift (§Reconciling an open PR's body with reality). Body only; no comment.
 
-**Before a PR opens ready for review, or before a draft flips to ready:** **REQUIRED SUB-SKILL:** `feature-dev-workflow:local-review-loop`, unless the loop already ended on the current head, clean or stopped by the user. It reviews the change locally until no real high or medium finding remains, so the review on the PR does not have to find them one round at a time. A draft opened early for direction feedback does not need it yet.
+**Before a PR opens ready for review, or before a draft flips to ready:** **REQUIRED SUB-SKILL:** `feature-dev-workflow:local-review-loop`, unless the loop already ended on the current head, clean or at a stop or a round limit that the user set. It reviews the change locally until no real high or medium finding remains, so the review on the PR does not have to find them one round at a time. A draft opened early for direction feedback does not need it yet.
 
 ## Templates
 
@@ -89,7 +89,7 @@ Without a grant, wait for an explicit "yes" before any `gh pr` call. Treat absen
 
 ## Steps when flipping a draft to ready
 
-1. **Run `feature-dev-workflow:local-review-loop` until it is clean**, unless the PR is a fan-out sub-PR, whose local review is the orchestrator's (see that skill's §When to run it), or the loop already ended clean, or was stopped by the user, on the current head. A fan-out sub-PR skips the rest of this step.
+1. **Run `feature-dev-workflow:local-review-loop` until it is clean**, unless the PR is a fan-out sub-PR, whose local review is the orchestrator's (see that skill's §When to run it), or the loop already ended on the current head, clean or at a stop or a round limit that the user set. A fan-out sub-PR skips the rest of this step.
    - **If the PR's branch on the remote has commits that your branch does not have,** stop and report them to the user, or to the agent that dispatched you. Do not pull them in and do not force-push: the loop did not review them, and a force-push deletes them. Check with `git fetch` and `git merge-base --is-ancestor <remote>/<head-branch> <head-branch>`.
    - **If your branch has commits that the PR does not have,** this flip pushes them: step 3 confirms the push with the flip, and step 4 runs it. The loop reviewed the whole range, so these are the commits that it reviewed, the loop's fixes and your own.
 2. **Rewrite the body from `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-ready.md`.** The shapes are different — the draft asks "review the direction"; the ready asks "review the implementation." Don't ship the draft body forward unchanged.
