@@ -24,7 +24,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 ## One round
 
 1. **Commit the change.** The reviewer reads committed history. Stage the files of the change by name. Leave edits that are not part of the change uncommitted. If you cannot tell whether an edit belongs to the change, ask the user. Run the project's tests before the commit: a round on code that does not pass its tests reviews the wrong thing. **REQUIRED SUB-SKILL:** `feature-dev-workflow:bounding-heavy-commands` before you run them, here and in step 6.
-2. **Find the range.** `git fetch origin`, then `BASE=$(git merge-base origin/<target> HEAD)`, where `<target>` is the branch that the PR targets. Each round reviews the whole range `$BASE..HEAD`, not only the last fix: a fix can break code that an earlier round passed.
+2. **Find the range.** Run `git fetch origin`, then `git merge-base origin/<target> HEAD` and `git rev-parse HEAD`, where `<target>` is the branch that the PR targets. Write the two commits that they print into the range, as `<base>..<head>`. A shell variable does not last until the next command, and an empty base gives an empty diff that looks clean. Each round reviews the whole range, not only the last fix: a fix can break code that an earlier round passed.
 3. **Get a fresh review.** A new reviewer each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. Give the reviewer this context:
     - The scope: the tracking issue and its acceptance criteria, or the user's request, and what is out of scope.
     - The setting: the facts about how the code runs that decide which failures can happen. Who calls it, how often, at what scale, with which concurrency, and across which trust boundary.
@@ -36,7 +36,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
     2. If the user has a skill installed that reviews a diff for defects, use it. Look for it in your list of available skills. A skill that only simplifies code or only checks style is not a defect review.
     3. Otherwise, fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access.
 
-    When you use the user's skill, run it on the range. Give it the context above as its arguments, or in the prompt of the subagent that runs it. Use its default depth unless the user's instructions name another. If it cannot take the context, run it anyway: step 4 still sorts its findings. If its severity labels differ from high, medium, and low, map each finding with the definitions in the template. A finding that the skill itself marks as not caused by this change fails the second question of step 4.
+    When you use the user's skill, dispatch a new subagent that runs it on the range, with the context above in its prompt. Running it in your own session makes you the reviewer. Tell the subagent not to use options that post to GitHub or change files. Use the skill's default depth unless the user's instructions name another. If it cannot take the context, run it anyway: step 4 still sorts its findings. If its severity labels differ from high, medium, and low, map each finding with the definitions in the template. A finding that the skill itself marks as not caused by this change fails the second question of step 4.
 
     If you cannot dispatch an agent and no review skill is installed, review the range yourself with the template. Say in your report that the review was not independent.
 4. **Sort each high and medium finding with the four questions.** **REQUIRED SUB-SKILL:** `superpowers:receiving-code-review` for the first question. When every answer is yes, the finding is a must-fix:
@@ -49,7 +49,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
     | Does it need a fix, and not a new feature or a preference? | A new option, a new output format, a style that the project's conventions do not ask for. |
 
     Each finding that fails a question goes on the declined list with the question and a one-line reason. The reviewer's severity does not change the answers: a high finding that this change neither causes nor makes worse is still declined. A defect in code that the diff does not touch can still be one that this change makes worse, for example when a new caller now reaches it. A low finding never makes a round a must-fix round. When a low finding is in code that this change wrote and its fix is small, fix it. Otherwise leave it.
-5. **Fix each must-fix finding.** If the branch is the feature branch of a multi-PR feature, do not commit the fix on it: route the finding as `feature-dev-workflow:developing-a-feature` Step 5 says. **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push, so its steps 10 and 11 end with the commit. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
+5. **Fix each must-fix finding.** If the branch is the feature branch of a multi-PR feature, do not commit the fix on it: route each must-fix finding as `feature-dev-workflow:developing-a-feature` Step 5 says, and end the loop here without steps 6 and 7. That step runs the loop again after the follow-up sub-PRs merge. **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push, so its steps 10 and 11 end with the commit. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
 6. **Verify and commit.** Run the project's tests, lint, and type check. Commit the fixes with the project's commit convention.
 7. **Go to the next round**, or stop.
 
@@ -59,7 +59,7 @@ Stop on the first round in which no high or medium finding is a must-fix. The ro
 
 A finding can repeat one on the declined list, in any wording. Decline it again with the earlier reason. If a change since then makes it valid, sort it again. A finding that asks to undo the fix of an earlier round is a contradiction: do not change the code again. If you are in an interactive session, show the user both positions and let them decide. If you are an autonomous subagent, report both positions to the agent that dispatched you.
 
-If a round after the third still holds a must-fix finding, tell the user what each round found, and go on. Findings that keep coming in new places often point at a design problem that a patch does not reach. The user can decide to stop and rethink.
+If a round after the third still holds a must-fix finding, tell the user what each round found, and go on. If you are an autonomous subagent, report it to the agent that dispatched you, and wait for its decision. Findings that keep coming in new places often point at a design problem that a patch does not reach. The user can decide to stop and rethink.
 
 ## After the loop
 
