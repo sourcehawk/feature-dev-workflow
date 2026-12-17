@@ -23,7 +23,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 
 ## One round
 
-1. **Commit everything.** The reviewer reads committed history. Run the project's tests first: a round on code that does not pass its tests reviews the wrong thing.
+1. **Commit the change.** The reviewer reads committed history. Stage the files of the change by name. Leave edits that are not part of the change uncommitted. If you cannot tell whether an edit belongs to the change, ask the user. Run the project's tests before the commit: a round on code that does not pass its tests reviews the wrong thing. **REQUIRED SUB-SKILL:** `feature-dev-workflow:bounding-heavy-commands` before you run them, here and in step 6.
 2. **Find the range.** `git fetch origin`, then `BASE=$(git merge-base origin/<target> HEAD)`, where `<target>` is the branch that the PR targets. Each round reviews the whole range `$BASE..HEAD`, not only the last fix: a fix can break code that an earlier round passed.
 3. **Get a fresh review.** A new reviewer each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. Give the reviewer this context:
     - The scope: the tracking issue and its acceptance criteria, or the user's request, and what is out of scope.
@@ -48,14 +48,14 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
     | Can it happen in this setting? | A race in a program with one thread, a hostile input on a path that only trusted code calls, a load the system never sees. |
     | Does it need a fix, and not a new feature or a preference? | A new option, a new output format, a style that the project's conventions do not ask for. |
 
-    Each finding that fails a question goes on the declined list with the question and a one-line reason. The reviewer's severity does not change the answers: a high finding about code that the diff does not touch is still declined. A low finding never makes a round a must-fix round. When a low finding is in code that this change wrote and its fix is small, fix it. Otherwise leave it.
-5. **Fix each must-fix finding.** **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push, so its steps 10 and 11 end with the commit. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
-6. **Verify and commit.** Run the project's tests, lint, and type check. **REQUIRED SUB-SKILL:** `feature-dev-workflow:bounding-heavy-commands` before you run them. Commit the fixes with the project's commit convention.
+    Each finding that fails a question goes on the declined list with the question and a one-line reason. The reviewer's severity does not change the answers: a high finding that this change neither causes nor makes worse is still declined. A defect in code that the diff does not touch can still be one that this change makes worse, for example when a new caller now reaches it. A low finding never makes a round a must-fix round. When a low finding is in code that this change wrote and its fix is small, fix it. Otherwise leave it.
+5. **Fix each must-fix finding.** If the branch is the feature branch of a multi-PR feature, do not commit the fix on it: route the finding as `feature-dev-workflow:developing-a-feature` Step 5 says. **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push, so its steps 10 and 11 end with the commit. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
+6. **Verify and commit.** Run the project's tests, lint, and type check. Commit the fixes with the project's commit convention.
 7. **Go to the next round**, or stop.
 
 ## When to stop
 
-Stop on the first round in which no high or medium finding is a must-fix. The rounds before it do not count toward anything: the findings decide, not a number. When the user set a limit on rounds, stop at that limit and report what remains. When the user tells you to stop the loop or to open the PR now, that is a limit too: finish the commit of the fix in progress, then stop. Tell the user each must-fix finding that is not fixed, and open the PR.
+Stop on the first round in which no high or medium finding is a must-fix. The rounds before it do not count toward anything: the findings decide, not a number. When the user set a limit on rounds, stop at that limit and report what remains. When the user tells you to stop the loop, that is a limit too: finish the commit of the fix in progress, then stop, and tell the user each must-fix finding that is not fixed. When the user tells you to open the PR now, do the same, then go on with §After the loop.
 
 A finding can repeat one on the declined list, in any wording. Decline it again with the earlier reason. If a change since then makes it valid, sort it again. A finding that asks to undo the fix of an earlier round is a contradiction: do not change the code again. If you are in an interactive session, show the user both positions and let them decide. If you are an autonomous subagent, report both positions to the agent that dispatched you.
 
@@ -63,7 +63,7 @@ If a round after the third still holds a must-fix finding, tell the user what ea
 
 ## After the loop
 
-- Open the PR, or flip it ready, through `feature-dev-workflow:opening-a-pull-request`.
+- If the loop ran before a PR opens or flips ready, go on with `feature-dev-workflow:opening-a-pull-request`. That skill does not run the loop again for the same head. If the user only asked for a review, report the result and stop. Do not open or change a PR.
 - Your sorting table stays in your own notes. It does not go in the PR body, a commit message, or a PR comment. When an orchestrator dispatched you, it goes in your report to the orchestrator.
 - Give the user, in your report, each declined finding that is real but out of scope, as a possible follow-up. Do not file an issue for it without the user's confirmation.
 - A clean local loop does not replace the review on the PR. It makes that review short. When the user asked for `feature-dev-workflow:copilot-review-loop`, run it after the PR opens, as before.
@@ -75,11 +75,11 @@ If a round after the third still holds a must-fix finding, tell the user what ea
 | "The tests pass, so the PR is ready to open" | Tests check what you thought of. A fresh reviewer finds what you did not, in minutes instead of a PR round. Run the loop. |
 | "I wrote it carefully, so I can review it myself" | The author reads the code as it was meant to be. A fresh agent reads it as it is. Dispatch one. |
 | "The plugin has its own reviewer prompt, so I use that" | The user installed a review skill for a reason. Use it, with the scope, the setting, and the declined list. The template is the fallback. |
-| "The reviewer marked it high, so I fix it" | Severity is the reviewer's guess about impact. The four questions decide. A high finding in code that the diff does not touch is declined. |
+| "The reviewer marked it high, so I fix it" | Severity is the reviewer's guess about impact. The four questions decide. A high finding that this change neither causes nor makes worse is declined. |
 | "It is a good idea, so I add it while I am here" | A good idea that the scope does not ask for is a new feature. Decline it and give it to the user as a follow-up. |
 | "It can happen in theory" | The question is whether it can happen in this setting. Name the caller or the input that causes it. If you cannot, decline it. |
 | "The fix was small, so I only review the fix" | A fix can break code that an earlier round passed. Each round reviews the whole range. |
 | "The same reviewer knows the context, so I ask it again" | It also knows its own earlier findings and your answers, and it stops looking. A new reviewer each round. |
 | "This is round four, so I stop and open the PR" | The count is not evidence. A must-fix finding gets its fix and another round, unless the user set a limit. |
-| "The user said to open the PR now, but the skill says the findings decide" | The user's instruction is a limit. Stop, name each must-fix finding that is not fixed, and open the PR. |
+| "The user said to stop, or to open the PR now, but the skill says the findings decide" | The user's instruction is a limit. Stop, and name each must-fix finding that is not fixed. Open the PR only when the user asked for that. |
 | "The reviewer will raise the declined points again, so I just fix them" | Give it the declined list. A repeat gets the earlier reason, not a change. |

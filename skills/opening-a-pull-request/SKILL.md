@@ -14,7 +14,7 @@ Three moments:
 - **Flipping to ready, or opening a PR straight to ready**, when the work is done. Body follows the ready shape.
 - **Reconciling an open PR's body** when commits have landed since the body was last written and it no longer matches what the diff does — review-driven changes, follow-up commits, a scope shift (§Reconciling an open PR's body with reality). Body only; no comment.
 
-**Before a PR opens ready for review, or before a draft flips to ready:** **REQUIRED SUB-SKILL:** `feature-dev-workflow:local-review-loop`. It reviews the change locally until no real high or medium finding remains, so the review on the PR does not have to find them one round at a time. A draft opened early for direction feedback does not need it yet.
+**Before a PR opens ready for review, or before a draft flips to ready:** **REQUIRED SUB-SKILL:** `feature-dev-workflow:local-review-loop`, unless the loop already ended on the current head, clean or stopped by the user. It reviews the change locally until no real high or medium finding remains, so the review on the PR does not have to find them one round at a time. A draft opened early for direction feedback does not need it yet.
 
 ## Templates
 
@@ -89,10 +89,10 @@ Without a grant, wait for an explicit "yes" before any `gh pr` call. Treat absen
 
 ## Steps when flipping a draft to ready
 
-1. **Run `feature-dev-workflow:local-review-loop` until it is clean**, unless the PR is a fan-out sub-PR, whose local review is the orchestrator's (see that skill's §When to run it).
+1. **Run `feature-dev-workflow:local-review-loop` until it is clean**, unless the PR is a fan-out sub-PR, whose local review is the orchestrator's (see that skill's §When to run it), or the loop already ended on the current head. Its fix commits are local, so the PR does not have them yet: step 3 confirms their push with the flip.
 2. **Rewrite the body from `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-ready.md`.** The shapes are different — the draft asks "review the direction"; the ready asks "review the implementation." Don't ship the draft body forward unchanged.
-3. **Confirm both mutations in one prompt, body inline.** Marking the PR ready is a separate GitHub mutation from editing the body, and the user-in-the-loop rule applies to both. Phrase the confirmation as: "About to update #<num>'s body to the version below AND flip it from draft to ready. Confirm?" — then paste the body. Wait for an explicit yes. Splitting confirmation across two prompts is fine; running `gh pr ready` on the strength of the body confirmation is not. A standing grant replaces this prompt only if it names flipping PRs ready; then show the body and the flip in your reply.
-4. **Run `gh pr edit <num> --body "$(cat <<'EOF' … EOF)"` then `gh pr ready <num>`** once the user confirms (or under that grant).
+3. **Confirm both mutations in one prompt, body inline.** Marking the PR ready is a separate GitHub mutation from editing the body, and the user-in-the-loop rule applies to both. Phrase the confirmation as: "About to push <N> commits to #<num>, update its body to the version below, AND flip it from draft to ready. Confirm?" (leave out the push when there is nothing to push) — then paste the body. Wait for an explicit yes. Splitting confirmation across two prompts is fine; running `gh pr ready` on the strength of the body confirmation is not. A standing grant replaces this prompt only if it names flipping PRs ready; then show the body and the flip in your reply.
+4. **Push, make sure that the PR's head is the commit that the loop reviewed** (`gh pr view <num> --json headRefOid` equals `git rev-parse HEAD`), **then run `gh pr edit <num> --body "$(cat <<'EOF' … EOF)"` and `gh pr ready <num>`** once the user confirms (or under that grant).
 
 ## Reconciling an open PR's body with reality
 
