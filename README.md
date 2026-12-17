@@ -38,6 +38,7 @@ It is also the faster path. Breaking the feature into independent PRs lets the m
 | `writing-code-comments` | About to write, edit, or delete a comment in source code. Decides whether the comment exists and what it holds: the contract for a doc comment, and the fact that the code cannot show for an inline comment. |
 | `addressing-review-feedback` | About to act on review feedback, and before each push of a review fix. Keeps a review round from growing comments into a second account of the code: a script flags each comment that grew, and a fresh agent that does not see the finding judges it. |
 | `writing-docs` | A structurally-complete feature changed public-facing docs (README, usage guide, tutorial, API/reference). Writes them to an OSS-grade bar and verifies a reader can use them via a fresh-reader test; defers docstrings, release notes, and specs to their owning skills. |
+| `local-review-loop` | A change is about to go up for review in a PR: before it opens ready, or before a draft flips to ready. A fresh reviewer agent reviews the branch each round, until no high or medium finding remains that is real, in scope, and possible in the setting of the code. |
 | `opening-a-pull-request` | About to `gh pr create`/`edit`. Draft and ready body templates, issue-linking keywords. |
 | `maintaining-architectural-coherence` | Work split across PRs/agents/waves must read as one author. Invoked when agreeing conventions before parallel work, and when reviewing the merged union for structural, interface, naming, and vocabulary drift. |
 | `product-epic` | Standalone, upstream of the flow. A product manager has a rough epic — an idea, a few bullets, a draft — that must be scoped and clarified before an engineer can design against it. Surfaces the gaps with a fresh-reader test, refines them with the PM (challenging scope and feasibility), and files the result. |
@@ -60,7 +61,8 @@ flowchart TD
     IssueOne --> PlanS[Write the plan<br/>ordered tasks · dependencies]
     PlanS --> Build[Implement directly<br/>test-first · one commit per task]
     Build --> VerifyS[Verify green<br/>tests · lint · typecheck<br/>each through the memory queue]
-    VerifyS --> PR1[Open PR → main<br/>Fixes / Closes the issue]
+    VerifyS --> LocalS[Local review loop<br/>fresh reviewer each round<br/>until no real high or medium finding]
+    LocalS --> PR1[Open PR → main<br/>Fixes / Closes the issue]
 
     Shape -->|many PRs| Epic[File an epic<br/>+ one sub-issue per PR, linked]
     Epic --> PlanM[Write the plan<br/>+ contracts between parallel PRs]
@@ -70,7 +72,8 @@ flowchart TD
     Merge --> Done{All sub-PRs<br/>merged?}
     Done -->|next wave| Wave
     Done -->|yes| VerifyM[Verify the integrated branch<br/>green end to end, through the memory queue]
-    VerifyM --> PR2[Open the integration PR<br/>feature → main · Closes the epic]
+    VerifyM --> LocalM[Local review loop<br/>over the whole feature]
+    LocalM --> PR2[Open the integration PR<br/>feature → main · Closes the epic]
 
     PR1 --> Ship([External review → act on the feedback,<br/>comments checked for growth → merge<br/>plan + state torn down in the same diff])
     PR2 --> Ship

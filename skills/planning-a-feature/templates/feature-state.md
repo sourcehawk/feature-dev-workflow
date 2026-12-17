@@ -76,6 +76,18 @@ Concerns raised by any subagent during fan-out, the resolution, and how it was p
 
 - _No concerns yet._
 
+## Local review
+
+<!--
+Written by feature-dev-workflow:local-review-loop when a loop on the feature branch hands its must-fix findings to a follow-up sub-PR. The next loop on the branch starts from this section, so its round count and its declined list carry over.
+-->
+
+Rounds so far: 0
+
+Declined findings (the finding, the question it failed, the reason):
+
+- _None yet._
+
 ## Pending snapshot
 
 <!--
