@@ -31,9 +31,9 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
     - The range.
     - The declined list: each finding that earlier rounds declined, with its reason.
 
-    Choose the reviewer in this order:
-    1. If the project's or the user's instructions name a skill or command for code review, use it.
-    2. If the user has a skill installed for a general review of a diff for defects, use it. Look for it in your list of available skills. A skill that covers one area only (such as security), only simplifies code, or only checks style is not a general review. Nor is a skill that commits, pushes, or opens a PR.
+    Choose the reviewer in this order. The reviewer only reads: a skill that commits, pushes, posts to GitHub, requests a review on a PR, or opens a PR is never the reviewer, whatever its name.
+    1. If the project's or the user's instructions name a skill or command for a local review of a diff, use it.
+    2. If the user has a skill installed for a general review of a diff for defects, use it. Look for it in your list of available skills. A skill that covers one area only (such as security), only simplifies code, or only checks style is not a general review.
     3. Otherwise, fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access.
 
     When you use the user's skill, dispatch a new subagent that runs it on the range, with the context above in its prompt. Running it in your own session makes you the reviewer. Tell the subagent not to use options that post to GitHub or change files. Use the skill's default depth unless the user's instructions name another. If it cannot take the context, run it anyway: step 4 still sorts its findings. If its severity labels differ from high, medium, and low, map each finding with the definitions in the template. A finding that the skill itself marks as not caused by this change fails the second question of step 4.
