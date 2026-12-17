@@ -44,7 +44,7 @@ Look for defects that this change causes or makes worse, and that can happen in 
 
 A list of findings, the most severe first. For each:
 
-- Severity. High: a wrong result, data loss, a security hole, or a crash on a normal path. Medium: wrong behavior on a path that a real caller takes, or a missing test for new behavior. Low: anything else.
+- Severity. High: a wrong result, data loss, a security hole, or a crash on a normal path. Medium: wrong behavior on a path that a real caller takes, a missing test for new behavior, or a break of a written rule of the project (quote the rule). Low: anything else.
 - The file and line.
 - The defect, in one or two sentences.
 - A failure scenario: the input or the state, and the wrong result. A finding without one is low.
