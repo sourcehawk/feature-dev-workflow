@@ -5,6 +5,8 @@ description: Use when a change is about to go up for review in a pull request, s
 
 # local-review-loop
 
+For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
+
 ## Overview
 
 A review round on a pull request costs a push, a CI run, and a wait for the reviewer, often many minutes and sometimes hours. A local round costs a few minutes. So the defects that a reviewer will find get found and fixed before the PR opens, and the review on the PR finds little.
@@ -48,7 +50,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 6. **Fix each must-fix finding.** **REQUIRED SUB-SKILL:** `feature-dev-workflow:addressing-review-feedback` before the first edit of the round. A local round has no thread to reply to and no push. A finding of wrong behavior gets a test that fails without the fix (`superpowers:test-driven-development`).
 7. **Verify and commit.** Run the project's tests, lint, and type check. Stage the files of the fix by name and commit them with the project's commit convention. Then start the next round.
 
-    **OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of each commit body. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the subject line keeps the project's commit convention. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed with `/plugin marketplace add AminBlg/SimpleEnglish` and then `/plugin install simple-english@simple-english`. Then write short, plain, active sentences without it.
+    **OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of each commit body. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the subject line keeps the project's commit convention. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
 
 ## When to stop
 

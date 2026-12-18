@@ -7,6 +7,10 @@ description:
 
 # planning-a-feature
 
+Use the recorded worktree paths when resuming. For new worktrees, replace `<worktrees>` with the project's absolute worktree directory. If none is set, use a sibling directory outside the main checkout. Quote paths that contain spaces.
+
+For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
+
 ## When to invoke
 
 At the start of any feature larger than a one-off fix or refactor. If you're about to brainstorm, write a spec, file a tracking issue, or write an implementation plan, this skill is the choreography that sequences those tools so the artifacts land in the right order.
@@ -32,11 +36,11 @@ A senior engineering team's pre-implementation pipeline is **visible, fast, and 
 
 The spec's section headings may use the decomposition's organizing labels (`Flow 1`, `Flow 2`, …) to index the work — that's navigational. But nothing downstream (fixture names, ids, functions, files, marker strings) may inherit those labels as identifiers — the naming firewall in `feature-dev-workflow:maintaining-architectural-coherence`.
 
-**ADR (only if the brainstorm surfaced a project-wide architectural decision).** A spec captures feature-scoped design. An ADR captures **cross-cutting** decisions that affect multiple features — choosing one architectural approach over another for reasons that future readers will need. Examples of ADR-worthy decisions: introducing a new IPC channel, picking a state-of-the-art pattern over the project's current default, rejecting a tempting alternative. Examples of NOT ADR-worthy: feature-specific design (that's the spec), operational conventions (CLAUDE.md), file naming (CLAUDE.md).
+**ADR (only if the brainstorm surfaced a project-wide architectural decision).** A spec captures feature-scoped design. An ADR captures **cross-cutting** decisions that affect multiple features — choosing one architectural approach over another for reasons that future readers will need. Examples of ADR-worthy decisions: introducing a new IPC channel, picking a state-of-the-art pattern over the project's current default, rejecting a tempting alternative. Examples of NOT ADR-worthy: feature-specific design (that's the spec), operational conventions and file naming (project instructions).
 
 If the brainstorm surfaced an ADR-worthy decision, author the ADR at `docs/adrs/<NNNN>-<slug>.md` using the format in `docs/adrs/README.md` (Decision / Context / Consequences). Number sequentially — pick the next free `NNNN`. Add an entry to the index in `docs/adrs/README.md`. Most features don't produce an ADR; if you're forcing one, the decision probably belongs in the spec instead.
 
-**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of the spec, any ADR, and the body of the planning commit. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the content rules above and the ADR format still decide the sections and what they hold. The commit subject keeps the project's commit convention, and the plan and the state file are written for agents and keep their own shape. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed with `/plugin marketplace add AminBlg/SimpleEnglish` and then `/plugin install simple-english@simple-english`. Then write short, plain, active sentences without it.
+**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of the spec, any ADR, and the body of the planning commit. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the content rules above and the ADR format still decide the sections and what they hold. The commit subject keeps the project's commit convention, and the plan and the state file are written for agents and keep their own shape. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
 
 Both the spec and any ADR(s) are tracked source artifacts (`docs/superpowers/specs/` and `docs/adrs/` are not gitignored) — but **never commit a planning artifact to `main`.** The feature owns its branch from birth. The branch name is the same whether the work ships as one PR or many (the step-4 PR-shape decision doesn't change it), so create it off `origin/main` before the first commit:
 
@@ -49,8 +53,8 @@ For a non-trivial (multi-PR) feature, run planning from a dedicated worktree on 
 
 ```
 git fetch origin main
-git worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main
-cd .claude/worktrees/<slug>
+git worktree add <worktrees>/<slug> -b <type>/<slug> origin/main
+cd <worktrees>/<slug>
 ```
 
 **When the project does not commit a planning file, keep that file in the main checkout.** Decide it for the spec, the plan, and the state file one by one: the project's instructions say that the file is not committed, or they say nothing about it, `git check-ignore <path of the file>` prints its path, and `git ls-files <its directory>` prints nothing. Files that git tracks in an ignored directory show that the project force-adds them, so it commits that kind. A file that the project commits stays on the branch as usual, also when another one is local. Git does not protect a local file: ignored files do not count as changes, so a worktree that holds only such files looks clean, and a session exit, a cleanup, or `git worktree remove` can delete it with every planning file in it. So, from this step on:
@@ -68,7 +72,7 @@ Either way, stay on `<type>/<slug>` for the rest of planning; every artifact com
 
 `<slug>` names the subject and what changes about it, in two to four words. The subject alone is not enough, and the code motion that achieves it is the wrong half — that is what the diff shows.
 
-**The slug is only the part after the slash, and it never contains one.** The type prefix belongs to the branch name and nothing else: `<slug>` on its own is interpolated into the worktree path (`.claude/worktrees/<slug>`) and into every artifact filename (`docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md`), so a slug carrying its own type would nest the worktree a directory deeper and put a slash in a filename. For a branch `fix/stale-sessions-block-new-ones`, the slug is `stale-sessions-block-new-ones`.
+**The slug is only the part after the slash, and it never contains one.** The type prefix belongs to the branch name and nothing else: `<slug>` on its own is interpolated into the worktree path (`<worktrees>/<slug>`) and into every artifact filename (`docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md`), so a slug carrying its own type would nest the worktree a directory deeper and put a slash in a filename. For a branch `fix/stale-sessions-block-new-ones`, the slug is `stale-sessions-block-new-ones`.
 
 | Branch name | Verdict |
 | --- | --- |
@@ -140,7 +144,7 @@ Planning often surfaces scope changes. If the issues from step 5 no longer match
 
 ### 8. Initialize the orchestration state file
 
-Before handing off, create `docs/superpowers/states/YYYY-MM-DD-<slug>-state.md` from `${CLAUDE_PLUGIN_ROOT}/skills/planning-a-feature/templates/feature-state.md`. This is the **orchestration state** — phases, PRs, worktrees, contract realization, bubble-up log, pending snapshot. It's what a future Claude session resumes from via `feature-dev-workflow:resuming-a-feature`, without a massive user prompt.
+Before handing off, create `docs/superpowers/states/YYYY-MM-DD-<slug>-state.md` from `${CLAUDE_PLUGIN_ROOT}/skills/planning-a-feature/templates/feature-state.md`. This is the **orchestration state** — phases, PRs, worktrees, contract realization, bubble-up log, pending snapshot. It's what a future session resumes from via `feature-dev-workflow:resuming-a-feature`, without a massive user prompt.
 
 The state file is scratch (same lifecycle as the plan): tracked in git so it survives sessions / worktrees / machines, and deleted in the orchestrator's last commit once every sub-issue is closed and the feature has shipped. Update it as the work progresses — see `feature-dev-workflow:developing-a-feature` for the update choreography.
 

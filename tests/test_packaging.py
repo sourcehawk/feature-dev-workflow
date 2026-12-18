@@ -1,0 +1,60 @@
+"""Check the files a user gets from either marketplace."""
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILLS = {
+    path.name: path / "SKILL.md"
+    for path in (ROOT / "skills").iterdir()
+    if path.is_dir() and not path.name.startswith(".")
+}
+
+
+def read_json(path):
+    return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
+
+class PackagingTests(unittest.TestCase):
+    def test_marketplaces_install_same_release_from_repo_root(self):
+        claude = read_json(".claude-plugin/plugin.json")
+        codex = read_json(".codex-plugin/plugin.json")
+        self.assertEqual(claude["name"], "feature-dev-workflow")
+        for field in ("name", "version", "repository", "description"):
+            self.assertTrue(claude[field])
+            self.assertEqual(claude[field], codex[field], field)
+        self.assertEqual(codex["skills"], "./skills/")
+        for path, source in (
+            (".claude-plugin/marketplace.json", "./"),
+            (".agents/plugins/marketplace.json", {"source": "local", "path": "./"}),
+        ):
+            with self.subTest(path=path):
+                catalog = read_json(path)
+                self.assertEqual(catalog["name"], claude["name"])
+                entries = [p for p in catalog["plugins"] if p["name"] == claude["name"]]
+                self.assertEqual([p["source"] for p in entries], [source])
+
+    def test_discovered_skills_match_user_instructions(self):
+        self.assertTrue(SKILLS)
+        user = (ROOT / "templates/user.md").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"feature-dev-workflow:([\w-]+)", user)), set(SKILLS))
+        for name, path in SKILLS.items():
+            with self.subTest(skill=name):
+                header = path.read_text(encoding="utf-8").split("---", 2)[1]
+                self.assertIn(f"name: {name}", header.splitlines())
+
+    def test_skill_and_resource_links_resolve(self):
+        files = [ROOT / "README.md", ROOT / "templates/project.md", ROOT / "templates/user.md"]
+        files.extend((ROOT / "skills").rglob("*.md"))
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            for name in re.findall(r"feature-dev-workflow:([\w-]+)", text):
+                self.assertIn(name, SKILLS, str(path))
+            for link in re.findall(r'\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`"]+)', text):
+                if "<" not in link:
+                    self.assertTrue((ROOT / link).is_file(), f"{path}: {link}")
+            for link in re.findall(r'\]\((templates/[^)]+)\)', text):
+                self.assertTrue((path.parent / link).is_file(), f"{path}: {link}")

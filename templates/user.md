@@ -1,12 +1,12 @@
 <!--
-Paste this block into your user CLAUDE.md (~/.claude/CLAUDE.md) after installing the feature-dev-workflow plugin at user scope. It loads in every session on the machine, so the skills trigger in projects whose own CLAUDE.md never mentions them. No placeholders to fill in. Delete this comment after pasting.
+Paste the block below into ~/.claude/CLAUDE.md for Claude Code or ~/.codex/AGENTS.md for Codex after installing the plugin at user scope. Omit this comment.
 -->
 
 ## Skills: load before you act
 
 Load the skill in the right column before you do the work in the left column. The skills hold the detail. Do not work from memory when a skill covers the task.
 
-This file applies to every project. A project's own `CLAUDE.md` comes first where it names a different skill for the same work, or a rule that a skill here would contradict. Skip a row whose skill is not installed.
+This file applies to every project. The project's own instructions come first where it names a different skill for the same work, or a rule that a skill here would contradict. Skip a row whose skill is not installed.
 
 | Before you ... | Load this skill |
 | --- | --- |

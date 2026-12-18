@@ -1,6 +1,6 @@
 # feature-dev-workflow
 
-A Claude Code plugin that turns feature development into a visible, reviewable process. It packages an end-to-end workflow as a set of composable skills that an agent follows from a feature's conception through to merge.
+A plugin for Claude Code and Codex CLI that turns feature development into a visible, reviewable process. It packages an end-to-end workflow as a set of composable skills that an agent follows from a feature's conception through to merge.
 
 You invoke one skill at feature conception (`feature-dev-workflow:planning-a-feature`), and the `REQUIRED SUB-SKILL` markers inside each skill body walk the agent to the next step. The [How it works](#how-it-works) diagram below shows the full flow.
 
@@ -79,20 +79,15 @@ flowchart TD
     PR2 --> Ship
 ```
 
-You invoke `feature-dev-workflow:planning-a-feature` at conception. It, and the `REQUIRED SUB-SKILL` markers inside each skill body, walk the agent through the rest. The [`templates/project-CLAUDE.md`](templates/project-CLAUDE.md) paste-in maps each part of the flow to the skill that owns it.
+You invoke `feature-dev-workflow:planning-a-feature` at conception. It, and the `REQUIRED SUB-SKILL` markers inside each skill body, walk the agent through the rest. The [`templates/project.md`](templates/project.md) paste-in maps each part of the flow to the skill that owns it.
 
 ## Prerequisites
 
 This plugin depends on the [superpowers](https://github.com/obra/superpowers) plugin and references its skills directly: `superpowers:brainstorming`, `superpowers:writing-plans`, `superpowers:test-driven-development`, `superpowers:verification-before-completion`, and `superpowers:dispatching-parallel-agents`. It also uses superpowers' `docs/superpowers/{specs,plans}/` path convention, adding a sibling `docs/superpowers/states/` directory for orchestration state files. Install superpowers first.
 
-Optionally, install the [simple-english](https://github.com/AminBlg/SimpleEnglish) plugin (MIT). The skills that draft prose for people (PR and issue bodies, review replies, docs, release notes, specs, commit bodies, code comments) load its `simple-english:simple-english` skill when it is available, so their sentences stay short and plain. It is not required: without it, the skills suggest the install once per session and continue. The plugin also installs its own hooks, which load its rules at the start of every session and check files after each edit. Inside the artifacts these skills write, the host skill's template and formatting rules take precedence over the plugin's formatting rules.
+[Simple English](https://github.com/AminBlg/SimpleEnglish) is optional. When installed, it guides sentence style for prose. The workflow still controls sections, formatting and length. Without it, the skills suggest installation once per session and continue.
 
-```
-/plugin marketplace add AminBlg/SimpleEnglish
-/plugin install simple-english@simple-english
-```
-
-The skills also assume the [`gh`](https://cli.github.com/) CLI is installed and authenticated.
+Install [GitHub CLI](https://cli.github.com/) and run `gh auth login` if you have not signed in.
 
 The skills that ship a script need Python 3.9 or later as `python3`, with no extra packages. macOS provides it with the Xcode Command Line Tools. A skill whose script cannot run says so once per session and continues with a weaker fallback.
 
@@ -102,35 +97,49 @@ Stacked PRs (a linear chain where each PR builds on the one before it) also need
 gh extension install github/gh-stack
 ```
 
-Its companion agent skill is optional but recommended:
-
-```
-gh skill install github/gh-stack gh-stack --agent claude-code --scope user
-```
+For the optional companion skill, run `gh skill install github/gh-stack gh-stack --agent codex --scope user`. For Claude Code, use `--agent claude-code`.
 
 ## Install
 
-This repo is both a plugin and its own single-plugin marketplace:
+### Codex CLI
+
+Open `/plugins` in Codex, search for Superpowers and install it. Then run these commands in a terminal to install the workflow for your user account.
+
+```sh
+codex plugin marketplace add sourcehawk/feature-dev-workflow
+codex plugin add feature-dev-workflow@feature-dev-workflow
+```
+
+For local development, replace the first command with `codex plugin marketplace add /path/to/feature-dev-workflow`. Codex caches the installed files. Reinstall after changing the checkout.
+
+### Claude Code
+
+Install Superpowers from the official plugin marketplace. Then run these commands in Claude Code at user scope.
 
 ```
 /plugin marketplace add sourcehawk/feature-dev-workflow
 /plugin install feature-dev-workflow@feature-dev-workflow
 ```
 
-A local path also works for development: `/plugin marketplace add /path/to/feature-dev-workflow`.
+For local development, use `/plugin marketplace add /path/to/feature-dev-workflow` as the first command.
 
-Install it at user scope, so its skills are available in every project, not only in repos that list the plugin in their settings.
+### Use the workflow in every project
 
-We recommend pasting [`templates/user-CLAUDE.md`](templates/user-CLAUDE.md) into your user `CLAUDE.md` (`~/.claude/CLAUDE.md`). It maps each kind of work to the skill to load first, so the skills trigger in every project, including projects whose own `CLAUDE.md` never mentions them. A project's `CLAUDE.md` still comes first where it names a different skill for the same work.
+Append the body of [the user template](templates/user.md) to your user instructions. Keep existing preferences and replace an older workflow block if present. To include the workflow diagram and project rules, add [the project template](templates/project.md) to the project file.
 
-No further setup is required; the skills derive your repo and build commands from context. Optionally, paste [`templates/project-CLAUDE.md`](templates/project-CLAUDE.md) into your project's `CLAUDE.md` to give every session the workflow overview and the operational rules (commit conventions, safe git staging, GitHub-mutation confirmation).
+| Host | User instructions | Optional project instructions |
+| --- | --- | --- |
+| Codex CLI | `~/.codex/AGENTS.md` or `$CODEX_HOME/AGENTS.md` | `AGENTS.md` |
+| Claude Code | `~/.claude/CLAUDE.md` | `CLAUDE.md` |
+
+Start a fresh session in another project and ask which skill to load before planning a feature. Expect `feature-dev-workflow:planning-a-feature` unless the project specifies another skill. Both hosts use the same templates. Update pasted blocks when the templates change.
 
 Keep project memory on to get the most from `bounding-heavy-commands`. In Claude Code that is auto memory, which is on by default. The skill saves the measured memory budget and the bounded command line of each heavy command there, so a later session starts with them. With memory off, each session measures the commands again, and each first measurement holds the default budget, or runs alone in the queue where there is no hard cap, so the sessions wait for each other more often. A command that a session did not measure runs under the default budget, which can be less than the command needs.
 
 ## Notes
 
 - Intra-plugin skill references are namespaced as `feature-dev-workflow:<name>`.
-- Skill bodies reference their own templates via `${CLAUDE_PLUGIN_ROOT}` so paths resolve after the plugin is copied into the install cache.
+- In a skill, `${CLAUDE_PLUGIN_ROOT}` stands for the installed directory that contains `skills/`. The agent resolves it from the skill path even when the shell variable is unset.
 
 ## License
 

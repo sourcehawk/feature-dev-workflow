@@ -29,7 +29,7 @@ One Skill and Section pair for each skill, then one Plugin version line:
 
 - Skill: `feature-dev-workflow:<name>`
 - Section: `<the heading, copied from the installed SKILL.md, with its # marks>`
-- Plugin version: `<version from .claude-plugin/plugin.json>`
+- Plugin version: `<version from the installed plugin manifest>`
 
 When the failure is that a skill did not trigger, the section is `description` (the frontmatter trigger text). When more than one skill is involved, write the Skill and Section pair once for each skill, and the Plugin version line once at the end.
 -->

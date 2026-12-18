@@ -1,0 +1,14 @@
+{
+  "name": "feature-dev-workflow",
+  "interface": {
+    "displayName": "Feature Development Workflow"
+  },
+  "plugins": [
+    {
+      "name": "feature-dev-workflow",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

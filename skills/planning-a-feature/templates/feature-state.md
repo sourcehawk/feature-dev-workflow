@@ -3,6 +3,8 @@ Orchestration state file for a planned feature. See ${CLAUDE_PLUGIN_ROOT}/skills
 
 This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed). When the project does not commit this file, the spec, or the plan, that file lives in the main checkout instead, never in a worktree that a session made: use its absolute path, save it in place wherever a skill says to commit or push it, and delete it from disk where a skill says to delete it in a commit (see step 2 of the skill). A relative spec or plan path in a local state file is a path on `feature_branch`, not in the checkout that holds this file.
 
+Replace `<worktrees>` with the actual worktree directory. Keep recorded paths when resuming.
+
 The `status:` field is one of: planning | foundational-wave | consumer-wave | review | merged.
 -->
 
@@ -12,7 +14,7 @@ spec: docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md
 plan: docs/superpowers/plans/YYYY-MM-DD-<slug>-plan.md
 tracking_issue: #<epic-num>
 feature_branch: <type>/<slug>                # omit for single-PR features, unless this file is local and the spec or plan is committed
-feature_worktree: .claude/worktrees/<slug>    # the main integration worktree; omit for single-PR
+feature_worktree: <worktrees>/<slug>          # the main integration worktree; omit for single-PR
 sub_pr_approval: autonomous                   # autonomous | manual; omit for single-PR (see developing-a-feature Step 2)
 sub_pr_review_loop: off                       # on | off; omit for single-PR (see developing-a-feature Step 2)
 sub_pr_target: feature-branch                 # feature-branch | main; omit for single-PR (see developing-a-feature Step 2)
@@ -43,7 +45,7 @@ Status values: not-started | in-progress | draft | ready | self-merged (multi-PR
 
 | Issue                       | Branch                        | Worktree path                            | PR (→ base)                          | Status        |
 | --------------------------- | ----------------------------- | ---------------------------------------- | ------------------------------------ | ------------- |
-| #<n1>                       | <sub-type>/<slug>--<sub-name> | .claude/worktrees/<slug>--<sub-name>     | #<pr> → <type>/<slug>                | not-started   |
+| #<n1>                       | <sub-type>/<slug>--<sub-name> | <worktrees>/<slug>--<sub-name>           | #<pr> → <type>/<slug>                | not-started   |
 
 ## Stacks
 
@@ -51,7 +53,7 @@ Status values: not-started | in-progress | draft | ready | self-merged (multi-PR
 One entry per linear stack of PRs driven by `gh stack` (see the stacking-dependent-prs skill). Delete this section when the feature has no stack. List the layers bottom to top; that order is the stack's order. Each layer records whether it is built in parallel or sequentially, and why. Every layer's row in the PR table carries the stack's worktree path once the layer has joined the stack. A stack that exists only as a `gh stack link` link and is not adopted yet uses the link-only form below: it has no stack worktree, and each layer's row keeps the worktree path it already has until the adoption moves the layer into the stack's worktree.
 -->
 
-- **Stack `<name>`**: worktree `.claude/worktrees/<slug>--stack`, trunk `<type>/<slug>` (or `main`)
+- **Stack `<name>`**: worktree `<worktrees>/<slug>--stack`, trunk `<type>/<slug>` (or `main`)
   1. `#<n1>` `<sub-type>/<slug>--<sub-name>`: sequential, <reason>
   2. `#<n2>` `<sub-type>/<slug>--<sub-name>`: parallel, <reason>
 - **Stack `<name>`**: link-only, not adopted (no stack worktree), trunk `<type>/<slug>` (or `main`)
@@ -98,7 +100,7 @@ The ordered next actions, refreshed at the end of every work burst and always wh
 
 ## Resume checklist
 
-For a fresh Claude session resuming this work: invoke `feature-dev-workflow:resuming-a-feature` — it executes the steps below, routes by the `status:` frontmatter, and works the `## Pending snapshot`. Fallback if that skill is unavailable:
+For a fresh session resuming this work: invoke `feature-dev-workflow:resuming-a-feature` — it executes the steps below, routes by the `status:` frontmatter, and works the `## Pending snapshot`. Fallback if that skill is unavailable:
 
 1. Read this state file in full.
 2. Read the plan at the path in the `plan:` frontmatter. If this file is local, a relative path is a path on `feature_branch`: read it in the worktree that `git worktree list` shows on that branch, or with `git show <feature_branch>:<path>` when there is none. The same holds for the spec.
