@@ -1,5 +1,5 @@
 <!--
-Skill-gap issue body template. See ${CLAUDE_PLUGIN_ROOT}/skills/reporting-a-skill-gap/SKILL.md for the choreography.
+Skill-gap issue body template. See `feature-dev-workflow:reporting-a-skill-gap` for the choreography.
 
 The reader is a maintainer of this plugin who was not in the session. They will fix the skill under superpowers:writing-skills, which starts with a RED baseline: a subagent runs a scenario without the fix and must fail in a way they can see. The `## Reproduction` section is that baseline. Without it, the maintainer must invent a scenario and may test the wrong thing.
 

@@ -5,8 +5,6 @@ description: Use when about to act on code review feedback, such as an automated
 
 # addressing-review-feedback
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 ## Overview
 
 In a review round, comments get longer. After five rounds, a doc comment describes its body: a second account of the behavior, which drifts from the code. Each round looks small next to the round before.
@@ -64,16 +62,16 @@ Do it for each round, also when the previous round had no flag. In a round with 
 2. **Read the comment rules again.** Read these sections: "Doc comments", "Inline comments", "Text that users read", "Red flags" and "Common mistakes". If the project's standard has other section names, read its sections on doc comments, on inline comments, and on text that ships to users. Where it is silent, `feature-dev-workflow:writing-code-comments` decides.
 3. **Judge and classify each finding.** See **Classify the finding**.
 4. **Write the fix.**
-5. **Run the gate** from a directory inside the repository. Run both lines in one shell, with the commit of step 1 for `<review base>`:
+5. **Run the gate** from a directory inside the repository. Resolve `scripts/comment_growth.py` from the directory containing this SKILL.md. Run both lines in one shell with its absolute path for `<gate>` and the commit of step 1 for `<review base>`.
 
     ```bash
     REVIEW_BASE=<review base>
-    python3 "${CLAUDE_PLUGIN_ROOT}/skills/addressing-review-feedback/scripts/comment_growth.py" "$REVIEW_BASE"
+    python3 "<gate>" "$REVIEW_BASE"
     ```
 
     Add `--user-facing '<pattern>'` for each path pattern that the project's instructions name as text that users read. You can also add a path by your own judgment, when the section "Text that users read" of the comment rules says that its text ships to users. A doc comment is not text that users read because its declaration is public, and the claim of a finding is not a reason either. The rules say that a doc comment that generates reference text is still a contract. See **Read the gate**.
 6. **Judge the lines with no flag yourself.** See **Judge the lines with no flag**. That section also names the blocks with no flag that go to the evaluator in step 7.
-7. **Send the flags to the evaluator**, together with the blocks that the section of step 6 names for the evaluator, in one call for the round, with the prompt in `${CLAUDE_PLUGIN_ROOT}/skills/addressing-review-feedback/templates/evaluator-prompt.md`. Give it the rules and, for each comment, the comment at the merge base and now, the declaration, and its statements with their origins. Never a finding or your reasons. A flag, or such a block, does not go to the evaluator in two cases:
+7. **Send the flags to the evaluator**, together with the blocks that the section of step 6 names for the evaluator, in one call for the round, with the prompt in this skill’s `templates/evaluator-prompt.md`. Give it the rules and, for each comment, the comment at the merge base and now, the declaration, and its statements with their origins. Never a finding or your reasons. A flag, or such a block, does not go to the evaluator in two cases:
     - The flag is done: the block did not change since the last verdicts were applied, and each sentence that the review added has `KEEP` from a verdict of this review, was written by the evaluator, or has the mark "by instruction".
     - Your harness cannot dispatch an agent. Read the sections of step 2 again, then judge the flag with the same prompt yourself. Mark each such verdict "self-evaluated".
 8. **Apply the verdicts, then run the gate again.** See **Apply the verdicts**. Each flag of the second run must be done, as step 7 says. Send each other flag through step 7, and each new line with no flag through step 6.

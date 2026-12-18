@@ -8,8 +8,6 @@ description:
 
 # copilot-review-loop
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 ## When to invoke
 
 When the user asks to loop a PR through automated review until it is clean — "run a review loop on #N", "get Copilot to review this and address everything", "keep requesting review until it's resolved". Also invoked from the two opt-in gates in `feature-dev-workflow:developing-a-feature` (sub-PRs, and the PR to main).
@@ -80,7 +78,7 @@ digraph review_loop {
     "Capture watermark, request Copilot" [shape=box];
     "Attached?" [shape=diamond];
     "Copilot unavailable:\ntriage existing human comments, exit" [shape=box];
-    "Wait in BACKGROUND for new review" [shape=box];
+    "Wait for new review (Step 3)" [shape=box];
     "Triage every finding: posted\n+ suppressed (receiving-code-review)" [shape=box];
     "Address: apply correct, push back on wrong" [shape=box];
     "New actionable findings\nOR unresolved threads?" [shape=diamond];
@@ -90,12 +88,12 @@ digraph review_loop {
 
     "Un-triaged review on\ncurrent head?" -> "Triage every finding: posted\n+ suppressed (receiving-code-review)" [label="yes"];
     "Un-triaged review on\ncurrent head?" -> "Repo auto-reviews on push?\n(review arrives without a request)" [label="no"];
-    "Repo auto-reviews on push?\n(review arrives without a request)" -> "Wait in BACKGROUND for new review" [label="yes: wait for it"];
+    "Repo auto-reviews on push?\n(review arrives without a request)" -> "Wait for new review (Step 3)" [label="yes: wait for it"];
     "Repo auto-reviews on push?\n(review arrives without a request)" -> "Capture watermark, request Copilot" [label="no: request"];
     "Capture watermark, request Copilot" -> "Attached?";
     "Attached?" -> "Copilot unavailable:\ntriage existing human comments, exit" [label="no"];
-    "Attached?" -> "Wait in BACKGROUND for new review" [label="yes"];
-    "Wait in BACKGROUND for new review" -> "Triage every finding: posted\n+ suppressed (receiving-code-review)";
+    "Attached?" -> "Wait for new review (Step 3)" [label="yes"];
+    "Wait for new review (Step 3)" -> "Triage every finding: posted\n+ suppressed (receiving-code-review)";
     "Triage every finding: posted\n+ suppressed (receiving-code-review)" -> "Address: apply correct, push back on wrong";
     "Address: apply correct, push back on wrong" -> "New actionable findings\nOR unresolved threads?";
     "New actionable findings\nOR unresolved threads?" -> "Findings only repeat or contradict\nearlier ones, or the user's\nround limit is reached?" [label="yes"];
@@ -116,10 +114,10 @@ One cycle, in order:
 
 1. **Capture the watermark, then request — only when the entry check says you need to.** `SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)` *before* `gh pr edit <pr> --add-reviewer "@copilot"`. The watermark is what distinguishes the new review from a stale one left by an earlier round. Skip this step and go straight to triage (Step 4) when a current un-triaged review already exists, or when a push you are about to make will auto-trigger the review.
 2. **Confirm Copilot attached.** `gh pr view <pr> --json reviewRequests`. If Copilot is **not** in the list, it is unavailable for this repo/plan (or `gh` is too old / this is GHES). Do **not** start waiting — there is no reviewer to produce a review. Instead do one triage pass over any human comments already on the PR (Step 4), state that Copilot review is unavailable, and exit. There is no loop without an automated reviewer to re-request.
-3. **Wait for the review.** If the host wakes you on background exit, use its background command tool. Otherwise use the foreground fallback below. Run the wait script once.
+3. **Wait for the review.** If the host wakes you on background exit, use its background command tool. Otherwise use the foreground fallback below. Resolve `templates/await-copilot-review.sh` from the directory containing this SKILL.md and substitute its absolute path for `<wait script>`.
 
    ```
-   "${CLAUDE_PLUGIN_ROOT}/skills/copilot-review-loop/templates/await-copilot-review.sh" <pr> "$SINCE"
+   "<wait script>" <pr> "$SINCE"
    ```
 
    It polls `gh api .../pulls/<pr>/reviews` for a Copilot review newer than `$SINCE` and exits 0 (printing the review) when one lands, or 124 on timeout. Do **not** write a foreground `sleep`/`until` loop — foreground sleep is blocked and it freezes the session.
@@ -128,7 +126,7 @@ One cycle, in order:
 
    - **End your turn after the launch.** The harness re-invokes the session when the script exits.
    - **On every wake, read the task's status and exit code from the harness, then its output file.** Exit 0: go on to Step 4 with the review it printed. Exit 124: go to Step 6's timeout rule. Any other exit: the script failed before it could wait, so report the exit code and its output, and do not wait again. Still running: end your turn again. An empty output file alone does not show that the script still runs, because a failed script can exit without output.
-   - **If your harness gives no wake on a background exit, or you cannot tell that it does, run the same script in the foreground instead,** with an interval and a timeout below your tool's command limit, for example `await-copilot-review.sh <pr> "$SINCE" 30 540`. It ends by itself, so nothing is left running.
+   - **If your harness gives no wake on a background exit, or you cannot tell that it does, run the same script in the foreground instead,** with an interval and a timeout below your tool's command limit, for example `"<wait script>" <pr> "$SINCE" 30 540`. It ends by itself, so nothing is left running.
 
    Never start a second command to learn when the wait script has ended. A watcher such as `until ! pgrep -f "await-copilot-review.sh <pr>"` never exits: `pgrep -f` matches whole command lines, and the watcher's own `bash -c` line holds the pattern, so it always finds itself. The same holds for `ps | grep` on that name.
 
@@ -148,7 +146,7 @@ One cycle, in order:
    **A suppressed finding has no thread, so its disposition goes in one PR-level comment for the round.** Reply-and-resolve needs a comment id and a suppressed finding has neither, but "nowhere to reply" is not "nothing to record". Post a single comment on the PR (`gh pr comment <pr> --body-file <file>`) naming each suppressed finding and what you did with it — applied (naming the fix or commit), or rejected (with the reason). One comment for the round, not one per finding. The obligation above is unchanged: no silent apply, no silent drop.
 
    **OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of each thread reply and the round's PR-level comment. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: each reply still states the resolution and nothing else, and it adds no confirmation or delay before the reply is posted. It also covers the body of each fix commit, whose subject line keeps the project's commit convention. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
-6. **Re-request and loop.** The fixes were committed per comment in Step 5 (commit convention from the project's instructions). Capture a fresh watermark *first*, then push them. Now **wait before re-requesting** — launch the background wait (Step 3) against that watermark:
+6. **Re-request and loop.** The fixes were committed per comment in Step 5 (commit convention from the project's instructions). Capture a fresh watermark *first*, then push them. Now **wait before re-requesting** — use Step 3’s wait method for that watermark:
 
    - **A repo that runs Copilot review on every push will produce the new review from the push alone.** Waiting first lets that auto-review land and counts it (it is newer than the pre-push watermark). Re-requesting on top of it would double the review — so do not re-request until the wait has had a chance to catch a push-triggered review.
    - **What a wait timeout means depends on whether the repo auto-reviews on push — and only one case authorizes a re-trigger.** On a repo that auto-reviews on push, the push already queued the review, so a timeout means it is *latent, not absent* (auto-review can lag the push by hours). Re-triggering then stacks a second review of the same commit — do **not** re-trigger; stop and report that the push-triggered review is still pending and will land on its own schedule, and the user can resume the loop when it appears. Re-trigger explicitly with **remove-then-re-add** (`gh pr edit <pr> --remove-reviewer "@copilot"` then `--add-reviewer "@copilot"` — a plain re-add often no-ops once Copilot has already reviewed) **only** when the repo does *not* auto-review on push, so the push genuinely will not produce a review by itself; then launch the wait once more.

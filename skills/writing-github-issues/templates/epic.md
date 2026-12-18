@@ -1,5 +1,5 @@
 <!--
-Epic body template. See ${CLAUDE_PLUGIN_ROOT}/skills/writing-github-issues/SKILL.md for the choreography.
+Epic body template. See `feature-dev-workflow:writing-github-issues` for the choreography.
 
 An epic is a parent issue that owns multiple feature-sized sub-issues. File it after a brainstorming session whose outcome is "this spans several feature-sized chunks". Sub-issues are filed separately (see the feature template) and linked via GitHub's native sub-issue API.
 

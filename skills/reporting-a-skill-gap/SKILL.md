@@ -10,8 +10,6 @@ description:
 
 # reporting-a-skill-gap
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 A gap in one of this plugin's skills shows up in a user's session, in a user's project. The fix happens somewhere else: in the plugin's own repository, by a maintainer who was not in the session. This skill turns what went wrong into an issue that maintainer can act on.
 
 The maintainer fixes a skill under `superpowers:writing-skills`, and that loop starts with a RED baseline: a fresh subagent runs a scenario without the fix and fails in a way someone can check. **The reproduction is the most valuable part of the report.** A story of what happened tells the maintainer that something broke. A scenario with a task prompt and a failure predicate lets them watch it break, then watch the fix work.
@@ -27,13 +25,13 @@ This skill covers the skills of `feature-dev-workflow` only. A gap in another pl
 
 The issue goes to the plugin's repository, never to the repository of the current project. `gh` defaults to the repository of the working directory, so a bare `gh issue create` files the report in the user's project, and that can publish their session to their own team or lose it entirely.
 
-1. Read the installed plugin manifest for this host (`${CLAUDE_PLUGIN_ROOT}/.codex-plugin/plugin.json` or `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`). Its `repository` field holds the URL of the plugin's repository. Take `OWNER/REPO` from it (`https://github.com/OWNER/REPO` gives `OWNER/REPO`). Its `version` field is the plugin version for the report.
+1. Read the host's plugin manifest from this installed plugin. Its root is the directory containing the `skills/` directory that holds this skill. Its `repository` field holds the URL of the plugin's repository. Take `OWNER/REPO` from it (`https://github.com/OWNER/REPO` gives `OWNER/REPO`). Its `version` field is the plugin version for the report.
 2. If the file or the field is missing, ask the user for the repository. Do not take it from a README, a marketplace file, or the current remote.
 3. Pass `--repo OWNER/REPO` on every `gh issue` command this skill runs. `gh api` takes no `--repo`, so name the repository in the path of every REST call (`repos/OWNER/REPO/...`), and in the query of every GraphQL call (`repository(owner:"OWNER",name:"REPO")`).
 
 ## Step 2: locate the gap in the skill
 
-Open the installed skill, `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md`, and find the section the agent was following when it went wrong. Copy its heading exactly. If the skill did not trigger, the section is its `description`. Confirm the gap is real in the text: if the skill does cover the case and the agent missed it, say so in the report, because then the fix is to make the guidance easier to find, not to add it.
+Open the installed `SKILL.md` for `feature-dev-workflow:<name>` and find the section the agent was following when it went wrong. Copy its heading exactly. If the skill did not trigger, the section is its `description`. Confirm the gap is real in the text: if the skill does cover the case and the agent missed it, say so in the report, because then the fix is to make the guidance easier to find, not to add it.
 
 ## Step 3: search for an existing report
 
@@ -58,7 +56,7 @@ It prints `COMPLETED`, `NOT_PLANNED`, or `DUPLICATE`. If it prints an empty line
 
 ## Step 4: draft the body from the template
 
-Fill `${CLAUDE_PLUGIN_ROOT}/skills/reporting-a-skill-gap/templates/skill-gap.md`, each section per its `<!-- -->` guidance.
+Fill this skill’s `templates/skill-gap.md`, each section per its `<!-- -->` guidance.
 
 **Sanitize everything.** The plugin's repository is public; the user's project usually is not. The report keeps the generic shape of the failure and drops everything else:
 
@@ -89,7 +87,7 @@ Read the draft once against this table before you show it. A quoted instruction 
 - Say which sanitizing reductions you made, in one line, so the user can check that nothing private is left.
 - Set the label `bug` and the assignee only when the user can push to the plugin's repository (`gh api repos/OWNER/REPO --jq .permissions.push` prints `true`). Otherwise pass neither: GitHub drops both for a user without push access, and the triage is the maintainers' work.
 
-Do not edit the installed copy of the skill under `${CLAUDE_PLUGIN_ROOT}`: the plugin cache is replaced on update. Until the fix ships, keep any instruction the user added by hand in the session's own prompts.
+Do not edit the installed copy of the skill: the plugin cache is replaced on update. Until the fix ships, keep any instruction the user added by hand in the session's own prompts.
 
 ## Red flags
 

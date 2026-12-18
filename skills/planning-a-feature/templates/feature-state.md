@@ -1,5 +1,5 @@
 <!--
-Orchestration state file for a planned feature. See ${CLAUDE_PLUGIN_ROOT}/skills/planning-a-feature/SKILL.md for when this is created and ${CLAUDE_PLUGIN_ROOT}/skills/developing-a-feature/SKILL.md for how it's updated during implementation.
+Orchestration state file for a planned feature. See `feature-dev-workflow:planning-a-feature` for when this is created and `feature-dev-workflow:developing-a-feature` for how it's updated during implementation.
 
 This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed). When the project does not commit this file, the spec, or the plan, that file lives in the main checkout instead, never in a worktree that a session made: use its absolute path, save it in place wherever a skill says to commit or push it, and delete it from disk where a skill says to delete it in a commit (see step 2 of the skill). A relative spec or plan path in a local state file is a path on `feature_branch`, not in the checkout that holds this file.
 

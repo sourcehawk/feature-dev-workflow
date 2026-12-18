@@ -1,5 +1,5 @@
 <!--
-Bug body template. See ${CLAUDE_PLUGIN_ROOT}/skills/writing-github-issues/SKILL.md for the choreography.
+Bug body template. See `feature-dev-workflow:writing-github-issues` for the choreography.
 
 A bug describes unintended behaviour that needs fixing. Use this template for both standalone bug reports and for sub-issues of an epic that fence off a regression discovered during the epic's work.
 

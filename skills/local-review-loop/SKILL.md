@@ -5,8 +5,6 @@ description: Use when a change is about to go up for review in a pull request, s
 
 # local-review-loop
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 ## Overview
 
 A review round on a pull request costs a push, a CI run, and a wait for the reviewer, often many minutes and sometimes hours. A local round costs a few minutes. So the defects that a reviewer will find get found and fixed before the PR opens, and the review on the PR finds little.
@@ -31,7 +29,7 @@ If the PR is a sub-PR in a fan-out, the orchestrator's two-stage review in `feat
 
 ## One round
 
-1. **Dispatch a fresh reviewer.** Fill `${CLAUDE_PLUGIN_ROOT}/skills/local-review-loop/templates/reviewer-prompt.md` and dispatch it to a new subagent with read access. The range is `<base>..<head>`: the base from above and the head from `git rev-parse HEAD`, both written out. A new agent each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. The template tells the reviewer to use the user's own code-review skill when it has one that can review a local commit range.
+1. **Dispatch a fresh reviewer.** Fill this skill’s `templates/reviewer-prompt.md` and dispatch it to a new subagent with read access. The range is `<base>..<head>`: the base from above and the head from `git rev-parse HEAD`, both written out. A new agent each round, never the agent that wrote the code and never the reviewer of the round before: each one sees the diff with no memory of why it looks the way it does. The template tells the reviewer to use the user's own code-review skill when it has one that can review a local commit range.
 
     If you cannot dispatch an agent, review the range yourself with the template, and say in your report that the review was not independent.
 2. **Check that a review took place.** The report must name the range and the files that the reviewer read. If it does not, or it says that the review stopped early, the round has no review: dispatch a new reviewer with the template, and tell it to review the range itself. An empty report on a non-empty range is never a clean round.

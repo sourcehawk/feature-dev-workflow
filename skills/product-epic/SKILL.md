@@ -9,8 +9,6 @@ description:
 
 # product-epic
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 A product epic is the artifact an engineer reads to start designing a solution, and the artifact the wider team reads to understand why the work matters. This skill takes whatever a product manager has — a rough idea, a few bullets, an early draft — and drives it to a coherent epic where every unknown is either resolved or explicitly marked for confirmation, then files it as an issue in the repo the user names.
 
 This skill is standalone. Nothing in the feature-development flow routes into it, and it routes into nothing except `feature-dev-workflow:writing-github-issues` to land the result. It sits upstream of `feature-dev-workflow:planning-a-feature`, which is where an engineer designs the solution against a ready epic. Invoke it whenever an epic needs scoping or a readiness check.
@@ -66,9 +64,9 @@ Ready does not mean every question is answered. It means **no surprise blockers*
 
 ## Template
 
-One template carries the shape and the per-section guidance:
+Use the template bundled with this skill.
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/product-epic/templates/product-epic.md`
+- `templates/product-epic.md`
 
 Fill each section per its `<!-- -->` guidance. The detailed implementation design is deliberately not part of it — that is the engineer's downstream work in `feature-dev-workflow:planning-a-feature`. The epic carries solution direction only if it helps frame the problem, and an engineer may flesh it out after conception. Keep the epic project-agnostic in the same way the skill is: it describes a user problem and the value of solving it, not a specific stack.
 

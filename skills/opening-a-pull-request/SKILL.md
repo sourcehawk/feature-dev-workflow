@@ -6,8 +6,6 @@ description:
 
 # opening-a-pull-request
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 ## When to invoke
 
 Three moments:
@@ -22,10 +20,10 @@ Three moments:
 
 ## Templates
 
-Two templates carry the shape and the per-section guidance:
+Choose one of the two templates bundled with this skill.
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-draft.md`: draft PR body.
-- `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-ready.md`: ready-for-review PR body.
+- `templates/pull-request-draft.md`: draft PR body.
+- `templates/pull-request-ready.md`: ready-for-review PR body.
 
 Copy the appropriate template, fill in each section per its `<!-- -->` guidance, then pass the body to `gh pr create` (opening) or `gh pr edit` (flipping or editing) via a `--body "$(cat <<'EOF' ... EOF)"` heredoc. GitHub doesn't render HTML comments, so leaving the template guidance in place is harmless — don't burn a step removing it.
 
@@ -94,7 +92,7 @@ Without a grant, wait for an explicit "yes" before any `gh pr` call. Treat absen
 ## Steps when flipping a draft to ready
 
 1. **Run `feature-dev-workflow:local-review-loop` until it is clean**, as §When to invoke says.
-2. **Rewrite the body from `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-ready.md`.** The shapes are different — the draft asks "review the direction"; the ready asks "review the implementation." Don't ship the draft body forward unchanged.
+2. **Rewrite the body from `templates/pull-request-ready.md`.** The shapes are different — the draft asks "review the direction"; the ready asks "review the implementation." Don't ship the draft body forward unchanged.
 3. **Confirm both mutations in one prompt, body inline.** Marking the PR ready is a separate GitHub mutation from editing the body, and the user-in-the-loop rule applies to both. Phrase the confirmation as: "About to push <N> commits to #<num>, update its body to the version below, AND flip it from draft to ready. Confirm?" (leave out the push when the PR already has the reviewed head) — then paste the body. Wait for an explicit yes. Splitting confirmation across two prompts is fine; running `gh pr ready` on the strength of the body confirmation is not. A standing grant replaces this prompt only if it names flipping PRs ready, and for the push only if it also names pushing to the PR. Then show the body, the push, and the flip in your reply.
 4. **Push the reviewed head** as §When to invoke says, unless the PR already has it. **Then run `gh pr edit <num> --body "$(cat <<'EOF' … EOF)"` and `gh pr ready <num>`** once the user confirms (or under that grant).
 

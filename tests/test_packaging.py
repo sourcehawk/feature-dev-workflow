@@ -49,12 +49,18 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn(f"name: {name}", header[1].splitlines())
                 self.assertRegex(header[1], r"(?m)^description:\s+Use\b")
 
-    def test_bundled_templates_have_installed_paths(self):
-        for template in (ROOT / "skills").glob("*/templates/*"):
-            if template.is_file():
-                skill = template.parents[1] / "SKILL.md"
-                reference = "${CLAUDE_PLUGIN_ROOT}/" + template.relative_to(ROOT).as_posix()
-                self.assertIn(reference, skill.read_text(encoding="utf-8"), str(template))
+    def test_resources_are_relative_to_the_owning_skill(self):
+        for name, skill in SKILLS.items():
+            with self.subTest(skill=name):
+                bundled = {
+                    file.relative_to(skill.parent).as_posix()
+                    for folder in ("templates", "scripts")
+                    for file in (skill.parent / folder).glob("*")
+                    if file.is_file()
+                }
+                text = skill.read_text(encoding="utf-8")
+                references = re.findall(r"`((?:templates|scripts)/[^`\n]+)`", text)
+                self.assertEqual(set(references), bundled)
 
     def test_skill_and_resource_links_resolve(self):
         files = [ROOT / "README.md", ROOT / "templates/project.md", ROOT / "templates/user.md"]
@@ -63,8 +69,6 @@ class PackagingTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             for name in re.findall(r"feature-dev-workflow:([\w-]+)", text):
                 self.assertIn(name, SKILLS, str(path))
-            for link in re.findall(r'\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`"]+)', text):
-                if "<" not in link:
-                    self.assertTrue((ROOT / link).is_file(), f"{path}: {link}")
+            self.assertNotRegex(text, r"\b\w+_PLUGIN_ROOT\b", str(path))
             for link in re.findall(r'\]\((templates/[^)]+)\)', text):
                 self.assertTrue((path.parent / link).is_file(), f"{path}: {link}")

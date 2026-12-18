@@ -6,17 +6,15 @@ description:
 
 # drafting-a-release
 
-For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
-
 A release is a public, hard-to-retract artifact, and its notes are read by people deciding whether to upgrade and what it costs them. This skill turns "what merged since last time" into curated notes that explain **why** each change matters, proposes the version, and gates the publish on the user.
 
 This skill is standalone. Nothing in the feature-development flow routes into it, and it routes into nothing. Invoke it whenever a release is asked for.
 
 ## Template
 
-One template carries the shape and the per-section guidance:
+Use the template bundled with this skill.
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/drafting-a-release/templates/release-notes.md`
+- `templates/release-notes.md`
 
 Copy it, fill each section per its `<!-- -->` guidance, then pass the body to `gh release create` via `--notes-file` (write the body to a file — it avoids shell-escaping the markdown). The collapsed `<details>` changelog renders as a fold on GitHub; leaving the comment guidance in the file is harmless since GitHub doesn't render HTML comments, so don't burn a step stripping it.
 

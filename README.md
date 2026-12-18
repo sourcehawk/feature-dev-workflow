@@ -139,7 +139,7 @@ Keep project memory on to get the most from `bounding-heavy-commands`. In Claude
 ## Notes
 
 - Intra-plugin skill references are namespaced as `feature-dev-workflow:<name>`.
-- In a skill, `${CLAUDE_PLUGIN_ROOT}` stands for the installed directory that contains `skills/`. The agent resolves it from the skill path even when the shell variable is unset.
+- Resolve bundled templates and scripts relative to the directory containing the installed `SKILL.md`. Use quoted absolute paths in shell commands so the project stays the working directory.
 
 ## License
 
