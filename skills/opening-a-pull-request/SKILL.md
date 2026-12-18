@@ -20,18 +20,18 @@ Three moments:
 
 ## Templates
 
-Two templates carry the shape and the per-section guidance:
+Choose one of the two templates bundled with this skill.
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-draft.md`: draft PR body.
-- `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-ready.md`: ready-for-review PR body.
+- `templates/pull-request-draft.md`: draft PR body.
+- `templates/pull-request-ready.md`: ready-for-review PR body.
 
 Copy the appropriate template, fill in each section per its `<!-- -->` guidance, then pass the body to `gh pr create` (opening) or `gh pr edit` (flipping or editing) via a `--body "$(cat <<'EOF' ... EOF)"` heredoc. GitHub doesn't render HTML comments, so leaving the template guidance in place is harmless — don't burn a step removing it.
 
-**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of the body. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the template and this skill still decide the sections, their order, and their length. The title follows §PR title, not this skill. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed with `/plugin marketplace add AminBlg/SimpleEnglish` and then `/plugin install simple-english@simple-english`. Then write short, plain, active sentences without it.
+**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of the body. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the template and this skill still decide the sections, their order, and their length. The title follows §PR title, not this skill. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
 
 ## PR title
 
-Set the title once when opening and don't rename it. Match the project's commit-message convention from `CLAUDE.md`:
+Set the title once when opening and don't rename it. Match the project's commit-message convention from its instructions:
 
 ```
 <type>(<area>): <imperative summary>
@@ -92,7 +92,7 @@ Without a grant, wait for an explicit "yes" before any `gh pr` call. Treat absen
 ## Steps when flipping a draft to ready
 
 1. **Run `feature-dev-workflow:local-review-loop` until it is clean**, as §When to invoke says.
-2. **Rewrite the body from `${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/templates/pull-request-ready.md`.** The shapes are different — the draft asks "review the direction"; the ready asks "review the implementation." Don't ship the draft body forward unchanged.
+2. **Rewrite the body from `templates/pull-request-ready.md`.** The shapes are different — the draft asks "review the direction"; the ready asks "review the implementation." Don't ship the draft body forward unchanged.
 3. **Confirm both mutations in one prompt, body inline.** Marking the PR ready is a separate GitHub mutation from editing the body, and the user-in-the-loop rule applies to both. Phrase the confirmation as: "About to push <N> commits to #<num>, update its body to the version below, AND flip it from draft to ready. Confirm?" (leave out the push when the PR already has the reviewed head) — then paste the body. Wait for an explicit yes. Splitting confirmation across two prompts is fine; running `gh pr ready` on the strength of the body confirmation is not. A standing grant replaces this prompt only if it names flipping PRs ready, and for the push only if it also names pushing to the PR. Then show the body, the push, and the flip in your reply.
 4. **Push the reviewed head** as §When to invoke says, unless the PR already has it. **Then run `gh pr edit <num> --body "$(cat <<'EOF' … EOF)"` and `gh pr ready <num>`** once the user confirms (or under that grant).
 

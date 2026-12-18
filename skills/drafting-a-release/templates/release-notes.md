@@ -1,5 +1,5 @@
 <!--
-Release notes body template. See ${CLAUDE_PLUGIN_ROOT}/skills/drafting-a-release/SKILL.md for the choreography.
+Release notes body template. See `feature-dev-workflow:drafting-a-release` for the choreography.
 
 This body is the substance of the GitHub release. The reader is someone deciding whether to upgrade and what it costs them. Every section earns its place by answering "why does this matter to me", not just "what changed". A bare list of merged PR titles is a failure of this template — that belongs in the collapsed Changelog at the bottom.
 

@@ -1,5 +1,5 @@
 <!--
-Draft PR description template. See ${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/SKILL.md for the choreography.
+Draft PR description template. See `feature-dev-workflow:opening-a-pull-request` for the choreography.
 
 A draft PR is the stable surface that further commits push onto while work is in flight. Open it with this body; finalize when you're ready for review using the pull-request-ready.md template.
 -->

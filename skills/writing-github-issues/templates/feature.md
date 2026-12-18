@@ -1,5 +1,5 @@
 <!--
-Feature body template. See ${CLAUDE_PLUGIN_ROOT}/skills/writing-github-issues/SKILL.md for the choreography.
+Feature body template. See `feature-dev-workflow:writing-github-issues` for the choreography.
 
 A feature describes one self-contained capability being added or enhanced. Use this template for both standalone work and for sub-issues of an epic.
 

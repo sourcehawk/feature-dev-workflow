@@ -1,5 +1,5 @@
 <!--
-Skill-gap issue body template. See ${CLAUDE_PLUGIN_ROOT}/skills/reporting-a-skill-gap/SKILL.md for the choreography.
+Skill-gap issue body template. See `feature-dev-workflow:reporting-a-skill-gap` for the choreography.
 
 The reader is a maintainer of this plugin who was not in the session. They will fix the skill under superpowers:writing-skills, which starts with a RED baseline: a subagent runs a scenario without the fix and must fail in a way they can see. The `## Reproduction` section is that baseline. Without it, the maintainer must invent a scenario and may test the wrong thing.
 
@@ -29,7 +29,7 @@ One Skill and Section pair for each skill, then one Plugin version line:
 
 - Skill: `feature-dev-workflow:<name>`
 - Section: `<the heading, copied from the installed SKILL.md, with its # marks>`
-- Plugin version: `<version from .claude-plugin/plugin.json>`
+- Plugin version: `<version from the installed plugin manifest>`
 
 When the failure is that a skill did not trigger, the section is `description` (the frontmatter trigger text). When more than one skill is involved, write the Skill and Section pair once for each skill, and the Plugin version line once at the end.
 -->

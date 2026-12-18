@@ -43,7 +43,7 @@ GitHub doesn't render HTML comments, so leaving the template guidance in place i
 
 ## Step 1: pick the template
 
-Three templates live under `templates/`. The choice is a single judgment call — make it explicit; don't default to the smallest shape.
+Choose a template from this skill’s directory. Do not default to the smallest shape.
 
 ```
 Is the work one self-contained change that ships in one PR?
@@ -62,9 +62,9 @@ For brainstorm output specifically: ask whether the outcome spans multiple featu
 
 | Template          | When                                                                                 | Label              |
 | ----------------- | ------------------------------------------------------------------------------------ | ------------------ |
-| `epic.md`         | Multi-chunk work; parent of feature/task/bug sub-issues                              | `epic`             |
-| `feature.md`      | One self-contained capability or refactor                                            | `feature` or `task`|
-| `bug.md`          | Unintended behaviour; broken contract; regression                                    | `bug`              |
+| `templates/epic.md`         | Multi-chunk work; parent of feature/task/bug sub-issues                              | `epic`             |
+| `templates/feature.md`      | One self-contained capability or refactor                                            | `feature` or `task`|
+| `templates/bug.md`          | Unintended behaviour; broken contract; regression                                    | `bug`              |
 
 ## Don't hard-wrap markdown prose
 
@@ -72,7 +72,7 @@ Write each paragraph as a single line and put a blank line between paragraphs. W
 
 ## Sentence style
 
-**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of every issue body and comment you draft (Steps 2A, 2B, and 2D). If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the template and this skill still decide the sections, their order, and their length, and the Step 2D comment still states before, now, and why and nothing else. The title follows §Title hygiene, not this skill. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed with `/plugin marketplace add AminBlg/SimpleEnglish` and then `/plugin install simple-english@simple-english`. Then write short, plain, active sentences without it.
+**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of every issue body and comment you draft (Steps 2A, 2B, and 2D). If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the template and this skill still decide the sections, their order, and their length, and the Step 2D comment still states before, now, and why and nothing else. The title follows §Title hygiene, not this skill. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
 
 ## Title hygiene
 
@@ -122,7 +122,7 @@ Keep it honest: the diagram supplements the prose, it does not replace Design ov
 
 4. **Capture the URL** and surface the number to the user.
 
-5. **If this is an epic**, first create a task (`TaskCreate`) for each issue you intend to file — the epic and every sub-issue — so the multi-issue sequence is tracked across turns and confirmations and nothing is dropped halfway. Then file in this order:
+5. **If this is an epic**, first record a separate task in the plan for each issue you intend to file — the epic and every sub-issue — so the multi-issue sequence is tracked across turns and confirmations and nothing is dropped halfway. Then file in this order:
    a. **Epic first** (steps 1-4 above) so children can reference its number in their `## Context` section.
    b. **Each sub-issue next** using the feature/task/bug template (steps 1-4 above for each). **Draft, confirm, and create them one at a time** — one issue's body per confirmation prompt, then `gh issue create`, then the next. Do NOT batch several sub-issue bodies into a single "yes to all" prompt: a wall of bodies gets rubber-stamped instead of read, and rewording one mid-batch forces re-pasting the whole set. One issue, one confirmation, one create; mark its task complete before starting the next.
    c. **Linkage last** — once all children have numbers, link each one to the epic via the native sub-issue API (see §Linking sub-issues). Don't try to embed the children in the epic body manually — GitHub renders the progress checklist from the linkage, not from a markdown list.

@@ -1,5 +1,5 @@
 <!--
-Ready-for-review PR description template. See ${CLAUDE_PLUGIN_ROOT}/skills/opening-a-pull-request/SKILL.md for the choreography.
+Ready-for-review PR description template. See `feature-dev-workflow:opening-a-pull-request` for the choreography.
 
 This replaces the draft body when marking the PR ready (or is the opening body for PRs that go straight to ready).
 -->

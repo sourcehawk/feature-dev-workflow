@@ -8,6 +8,8 @@ description:
 
 # reviewing-feature-progress
 
+In commands, replace `<worktrees>` with the project's worktree directory or a sibling directory outside the main checkout. Quote the full path. Record worktree paths relative to the main checkout in shared state. Before reusing a path, check it against `git worktree list` and use the live path for that branch or stack.
+
 ## When to invoke
 
 Three checkpoints during a feature in flight:
@@ -97,15 +99,15 @@ At the same checkpoint, with the feature whole and its behavior settled, write o
   cd <feature_worktree>
   git pull origin <type>/<slug>
   # then run the project's full test + lint suite (and typecheck, if it has one),
-  # discovered from the project's CLAUDE.md / AGENTS.md or build config
+  # discovered from the project's instructions or build config
   ```
 
 - **`main`**: the sub-PRs merged into `main`, and the feature branch holds only the planning artifacts, so a run in `<feature_worktree>` tests none of the feature. When this checkpoint writes end-to-end tests or docs, they are a follow-up sub-PR, like every other change in this model: write them in that sub-PR's worktree, branched from fresh `origin/main` the way `feature-dev-workflow:fanning-out-with-worktrees` creates every sub-worktree here, and run the suite there, because it holds `main` plus the new tests. When the checkpoint writes nothing, run on a disposable detached worktree of `origin/main` and remove it afterwards:
 
   ```
   git fetch origin
-  git worktree add --detach .claude/worktrees/<slug>--verify origin/main
-  cd .claude/worktrees/<slug>--verify
+  git worktree add --detach <worktrees>/<slug>--verify origin/main
+  cd <worktrees>/<slug>--verify
   # then run the project's full test + lint suite (and typecheck, if it has one)
   ```
 

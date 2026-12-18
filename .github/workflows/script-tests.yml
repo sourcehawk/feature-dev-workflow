@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Run the tests of the scripts of each skill
+      - name: Check plugin packages and run each skill’s script tests
         shell: bash
         run: |
           if [ "${{ matrix.python }}" = system ]; then
@@ -45,6 +45,8 @@ jobs:
             python=python3
           fi
           "$python" --version
+
+          "$python" -m unittest discover -s tests -v
 
           found=0
           for tests in skills/*/scripts/tests; do

@@ -32,10 +32,12 @@ A server that a heavy command talks to is a part of that command: a development 
 
 ## The wrapper
 
+Resolve `scripts/bounded_run.py` from the directory containing this SKILL.md. Substitute its absolute path for `<path of the wrapper>` in every command you run, record or hand off. Keep the command’s working directory unchanged.
+
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/bounding-heavy-commands/scripts/bounded_run.py" --memory <budget> [--cpus <n>] [--exclusive <name>]... [--measure] [--label <name>] -- <command>
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/bounding-heavy-commands/scripts/bounded_run.py" --measure-rows <n>,<n>,... [--memory <budget>] [--exclusive <name>]... [--label <name>] -- <command>
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/bounding-heavy-commands/scripts/bounded_run.py" --check [--memory <budget>]...
+python3 "<path of the wrapper>" --memory <budget> [--cpus <n>] [--exclusive <name>]... [--measure] [--label <name>] -- <command>
+python3 "<path of the wrapper>" --measure-rows <n>,<n>,... [--memory <budget>] [--exclusive <name>]... [--label <name>] -- <command>
+python3 "<path of the wrapper>" --check [--memory <budget>]...
 ```
 
 | Option | Meaning |
@@ -83,7 +85,7 @@ Each heavy command has one entry, in this shape:
 - <what it is for: "unit tests", "lint", "build">
   plain: <the plain command>
   self-bound: <the setting in the command line that reads BOUNDED_RUN_CPUS or BOUNDED_RUN_MEMORY_MIB, or "none: <why the tool has no such setting>">
-  command: python3 "${CLAUDE_PLUGIN_ROOT}/skills/bounding-heavy-commands/scripts/bounded_run.py" --memory <budget of the default row> --cpus <--cpus of the default row> [--exclusive <name>]... -- <the command with its self-bound>
+  command: python3 "<path of the wrapper>" --memory <budget of the default row> --cpus <--cpus of the default row> [--exclusive <name>]... -- <the command with its self-bound>
   exclusive: <each exclusive resource, or "none">
   rows:
     | --cpus | budget | peak | date | default |
@@ -129,7 +131,7 @@ A part of a recorded command (one test file, one target) uses the bounded comman
 4. Run the bounded command line of each heavy command that you are about to run once with `--measure` and `--cpus`, one at a time. The `--cpus` of the first measurement of a command is half the machine's processors, rounded down, and at least 1. Measure the bounded command line, not the plain command: the peak of the plain command is the peak of a command that nothing limits. Measure the full command, not a part of it: the peak of one test file is not the budget of the suite. Add `--exclusive <name>` for each resource that step 3 found for it:
 
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/bounding-heavy-commands/scripts/bounded_run.py" --measure --cpus <n> -- <bounded command>
+   python3 "<path of the wrapper>" --measure --cpus <n> -- <bounded command>
    ```
 
 5. Record the suggested budget that the wrapper prints, with the peak and the date, as the row at the `--cpus` of the measurement. Record it only from a run in which the command did its full work. The suggested budget is the peak plus a margin, and the margin is larger where the measurement is approximate. Under the hard cap, the peak that counts is the memory that the kernel cannot take back at once, with a floor for the file cache (§The wrapper). A run that stopped early gives a peak that is too small: a suite that stops at its first failure, a command that failed at its start, a run that a signal or the hard cap stopped. Do not record the budget of such a run, and save no record for the command yet. Run the command with `--measure` again each time that you run it, until one run does its full work. A measurement with no `--memory` does not know the peak of the command. Where the hard cap is available, it runs with the default budget, and the cap stops it when it needs more. Where there is no hard cap, it takes the whole queue: it waits until no other bounded command runs, and no other starts while it runs. While it is at the head of the line, the commands behind it wait too (§Rules for the wait). When it waits for the whole queue, tell the user that a first measurement waits for the other bounded commands to end. If the hard cap stopped a measurement, measure again with `--memory` at two times the budget of the cap: the budget in the line `budget <n> MiB, peak ...` that the wrapper printed, not the suggested budget. For a measurement with no `--memory`, that is the default budget. The wrapper lowers a budget that is larger than the queue to the whole queue. If the cap stopped a measurement at the whole queue, the command needs more memory than the queue has: tell the user, with the budget that the wrapper printed.

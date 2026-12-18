@@ -8,6 +8,10 @@ description:
 
 # developing-a-feature
 
+Before a step that requires subagents, check that the host supports the required dispatch and communication and that you have permission. If either is missing, pause and tell the user what the step needs. Keep independent review and merge approvals intact.
+
+In commands, replace `<worktrees>` with the project's worktree directory or a sibling directory outside the main checkout. Quote the full path. Record worktree paths relative to the main checkout in shared state. Before reusing a path, check it against `git worktree list` and use the live path for that branch or stack.
+
 ## When to invoke
 
 When the plan from `feature-dev-workflow:planning-a-feature` (or equivalent) is committed and you're about to start writing code. Skip for ad-hoc fixes — those go directly through `superpowers:test-driven-development` and `feature-dev-workflow:opening-a-pull-request`.
@@ -29,10 +33,10 @@ If the plan is missing, stale, or the state file's recorded state doesn't match 
 
 ### 2. Decide: single-PR or multi-PR
 
-- **Single PR** → one worktree on the `<type>/<slug>` branch `feature-dev-workflow:planning-a-feature` created, one Claude session, one PR from it targeting main. Skip the integration-PR step at the end.
+- **Single PR** → one worktree on the `<type>/<slug>` branch `feature-dev-workflow:planning-a-feature` created, one session, one PR from it targeting main. Skip the integration-PR step at the end.
 - **Multi-PR** → two sub-models, selected by the Sub-PR target model question below. The default is the **feature-branch model**:
-  - `feature-dev-workflow:planning-a-feature` already created `<type>/<slug>` (off `origin/main`) and committed the spec + plan + state file onto it. The orchestrator **reuses** that branch — it does not re-create it — attaching the integration worktree at `.claude/worktrees/<slug>` (recorded as `feature_branch` + `feature_worktree` in the state file's frontmatter).
-  - Every sub-PR is a real GitHub PR targeting `<type>/<slug>`, not main. Each sub-worktree is created off the feature branch with `git worktree add .claude/worktrees/<slug>--<sub-name> -b <sub-type>/<slug>--<sub-name> <type>/<slug>` (raw git is the simplest path here; `EnterWorktree` defaults to branching from origin/main).
+  - `feature-dev-workflow:planning-a-feature` already created `<type>/<slug>` (off `origin/main`) and committed the spec + plan + state file onto it. The orchestrator **reuses** that branch — it does not re-create it — attaching the integration worktree at `<worktrees>/<slug>` (recorded as `feature_branch` + `feature_worktree` in the state file's frontmatter).
+  - Every sub-PR is a real GitHub PR targeting `<type>/<slug>`, not main. Each sub-worktree is created off the feature branch with `git worktree add <worktrees>/<slug>--<sub-name> -b <sub-type>/<slug>--<sub-name> <type>/<slug>`.
   - When a sub-PR is ready, the orchestrator runs a self-review pass, then **self-merges** the sub-PR into `<type>/<slug>`. The dispatching agent owns this merge — sub-agents don't merge their own PRs.
   - Sub-issue closure: `Fixes #<sub-issue>` / `Closes #<sub-issue>` only auto-fires on merge to the **default branch**. Sub-PRs into the feature branch therefore use `Towards #<sub-issue>` (the explicit "keep this issue open" keyword); the orchestrator runs `gh issue close <sub-issue>` after each self-merge.
   - When every sub-PR has been self-merged into the feature branch, the orchestrator opens the **integration PR** `<type>/<slug>` → `main`, with `Closes #<epic>` in its body, for external review and the final merge.
@@ -40,21 +44,21 @@ If the plan is missing, stale, or the state file's recorded state doesn't match 
 
 For sequential single-PR work, skip to Step 4. For multi-PR work, dispatch parallel subagents in Step 3 — but first, ask the user how sub-PR approval should work.
 
-**Sub-PR approval mode (multi-PR only).** Before any sub-worktree work starts, the orchestrator presents the user with a two-option choice via `AskUserQuestion`:
+**Sub-PR approval mode (multi-PR only).** Before any sub-worktree work starts, the orchestrator asks the user to choose one of two options. Ask each of the three questions separately and wait for each answer:
 
 - **Autonomous sub-worktree approval** — the orchestrator reviews each sub-PR with the `review` skill, flips it from draft to ready, self-merges it into its target (the feature branch, or `main` under the directly-to-main target model below), and closes its sub-issue automatically. Fastest fan-out; the user only sees the integration PR at the end, or, with sub-PRs targeting `main`, the merged sub-PRs. Suitable when the integration PR's external-review pass is the user's intended inspection point.
 - **Manual sub-worktree approval** — the orchestrator still runs the `review` skill on each sub-PR, but then pauses to ask the user for explicit approval before `gh pr merge` runs. One round-trip per sub-PR, but the user inspects every diff before it lands on its target (the feature branch, or `main` with sub-PRs targeting it).
 
 Record the choice in the state file's frontmatter as `sub_pr_approval: autonomous` or `sub_pr_approval: manual`. The fan-out skill reads this field at every sub-PR ripening to decide whether to gate on user approval. Default if the field is missing in an older state file: `autonomous` (preserves the original behaviour).
 
-**Sub-PR review-loop (multi-PR only).** Immediately after the approval-mode choice, ask a second `AskUserQuestion`: should each sub-PR run an automated review-loop and come back clean before it is self-merged? This is opt-in and independent of the approval mode.
+**Sub-PR review-loop (multi-PR only).** Immediately after the approval-mode choice, ask the user: should each sub-PR run an automated review-loop and come back clean before it is self-merged? This is opt-in and independent of the approval mode.
 
 - **On** — at each sub-PR's ripening, the orchestrator runs `feature-dev-workflow:copilot-review-loop` against the open sub-PR before the existing `review`-skill pass and self-merge. A comment the loop wants to push back on does not pause the fan-out; it is logged as a bubble-up concern and surfaced at the wave checkpoint.
 - **Off** (default) — ripening is unchanged.
 
 Record the choice as `sub_pr_review_loop: on` or `sub_pr_review_loop: off`. The fan-out skill reads it at every ripening. Default if the field is missing in an older state file: `off` (preserves the original behaviour).
 
-**Sub-PR target model (multi-PR only).** Immediately after the review-loop choice, ask a third `AskUserQuestion`: should sub-PRs target the feature branch (with one integration PR to main at the end) or main directly (with each sub-PR reviewed and merged independently)?
+**Sub-PR target model (multi-PR only).** Immediately after the review-loop choice, ask the user: should sub-PRs target the feature branch (with one integration PR to main at the end) or main directly (with each sub-PR reviewed and merged independently)?
 
 - **Feature branch (default)** — sub-PRs target `<type>/<slug>`; the orchestrator self-merges each one into the feature branch; the feature culminates in a single integration PR (`<type>/<slug>` → `main`) with `Closes #<epic>` that closes the epic and gives external reviewers a combined diff. Choose this when sub-PRs are coupled by shared contracts and a unified review surface matters.
 - **Directly to main** — sub-PRs target `main` directly; each is reviewed and merged on its own timeline; no integration PR at the end. Choose this when sub-PRs are truly independent and individually deliverable, and a combined review surface isn't needed.
@@ -63,27 +67,27 @@ Record the choice as `sub_pr_target: feature-branch` or `sub_pr_target: main`. T
 
 ### 3. Set up the implementation environment
 
-- **Multi-PR (feature-branch model)** — `<type>/<slug>` already exists, created and pushed by `feature-dev-workflow:planning-a-feature` and carrying the committed spec/plan/state. **Reuse it; never re-create it** off `origin/main` — that errors (`fatal: a branch named '<type>/<slug>' already exists`) and would orphan the planning artifacts. If planning already made the integration worktree at `.claude/worktrees/<slug>`, just `cd` into it. Otherwise attach one to the existing branch:
+- **Multi-PR (feature-branch model)** — `<type>/<slug>` already exists, created and pushed by `feature-dev-workflow:planning-a-feature` and carrying the committed spec/plan/state. **Reuse it; never re-create it** off `origin/main` — that errors (`fatal: a branch named '<type>/<slug>' already exists`) and would orphan the planning artifacts. If planning already made the integration worktree at `<worktrees>/<slug>`, just `cd` into it. Otherwise attach one to the existing branch:
 
   ```
   git fetch origin
   git switch main                                       # vacate <type>/<slug> if planning left you on it
-  git worktree add .claude/worktrees/<slug> <type>/<slug>
-  cd .claude/worktrees/<slug>
+  git worktree add <worktrees>/<slug> <type>/<slug>
+  cd <worktrees>/<slug>
   ```
 
-(Fallback only if planning was skipped and `<type>/<slug>` exists nowhere: `git worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main && git -C .claude/worktrees/<slug> push -u origin <type>/<slug>`.) Update the state file's `feature_branch` + `feature_worktree` frontmatter fields to point here. Sub-worktrees off this branch are created later by `feature-dev-workflow:fanning-out-with-worktrees`.
+(Fallback only if planning was skipped and `<type>/<slug>` exists nowhere: `git worktree add <worktrees>/<slug> -b <type>/<slug> origin/main && git -C <worktrees>/<slug> push -u origin <type>/<slug>`.) Update the state file's `feature_branch` + `feature_worktree` frontmatter fields to point here. Sub-worktrees off this branch are created later by `feature-dev-workflow:fanning-out-with-worktrees`.
 
 - **Single-PR** — `feature-dev-workflow:planning-a-feature` created `<type>/<slug>` and committed the planning artifacts onto it; this is the only branch, and the PR opens from it. Reuse it the same way — if planning made a worktree, `cd` in; otherwise attach one to the existing branch:
 
   ```
   git fetch origin
   git switch main                                       # vacate <type>/<slug> if planning left you on it
-  git worktree add .claude/worktrees/<slug> <type>/<slug>
-  cd .claude/worktrees/<slug>
+  git worktree add <worktrees>/<slug> <type>/<slug>
+  cd <worktrees>/<slug>
   ```
 
-(Fallback if planning was skipped: `git worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main`.) Skip the integration-PR step at the end; this is the only PR.
+(Fallback if planning was skipped: `git worktree add <worktrees>/<slug> -b <type>/<slug> origin/main`.) Skip the integration-PR step at the end; this is the only PR.
 
 ### 4. Implement
 
@@ -102,13 +106,13 @@ Record the choice as `sub_pr_target: feature-branch` or `sub_pr_target: main`. T
     - **REQUIRED SUB-SKILL:** `superpowers:test-driven-development` for every code change.
     - **REQUIRED SUB-SKILL:** `feature-dev-workflow:testing-a-feature` for the assertion shape — black-box against the contract, not implementation.
 
-  Either way: commits follow CLAUDE.md conventions (`<type>(<area>): <imperative summary> (#<feature-issue>)`), and you run the project's test and lint commands (and typecheck, if it has one) before claiming work is done. Discover them from the project's CLAUDE.md / AGENTS.md or its build config (Makefile, package.json, etc.).
+  Either way: commits follow project conventions (`<type>(<area>): <imperative summary> (#<feature-issue>)`), and you run the project's test and lint commands (and typecheck, if it has one) before claiming work is done. Discover them from the project's instructions or its build config (Makefile, package.json, etc.).
 
   **REQUIRED SUB-SKILL:** `feature-dev-workflow:bounding-heavy-commands` before you run any of them. Every test, lint, build, and typecheck command goes through its wrapper, whether or not this session looks alone: other sessions and other projects share the machine, and none of them can see the others.
 
   **REQUIRED SUB-SKILL:** `feature-dev-workflow:writing-code-comments` for every comment the change adds, edits, or deletes, on both single-PR build modes. It decides whether the comment exists and what it holds.
 
-  **OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of every commit body and every code or doc comment you write, here and in the Step 7 teardown commit. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the subject line keeps the project's commit convention (format, prefix, length), the body still carries the why and what the diff cannot show, and the project's comment rules still decide whether a comment exists and what it may say (no narration of the code, no change history). Identifiers, strings, and log messages are code and keep the project's rules. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed with `/plugin marketplace add AminBlg/SimpleEnglish` and then `/plugin install simple-english@simple-english`. Then write short, plain, active sentences without it.
+  **OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of every commit body and every code or doc comment you write, here and in the Step 7 teardown commit. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the subject line keeps the project's commit convention (format, prefix, length), the body still carries the why and what the diff cannot show, and the project's comment rules still decide whether a comment exists and what it may say (no narration of the code, no change history). Identifiers, strings, and log messages are code and keep the project's rules. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
 
 **Keep the tracking issue true as you build.** When an implementation decision diverges from what the tracking issue (or sub-issue / epic) currently states — a changed acceptance criterion, a stated approach that no longer matches, a scope shift, a contract that shipped in a different shape — the issue must be reconciled and the decision recorded, not left to go stale until the merge. **REQUIRED SUB-SKILL:** `feature-dev-workflow:writing-github-issues` Step 2D — it records the decision as a comment (what the issue said before, what it is now, why, with a link to the commit) and reconciles the body, both under one confirmation. Do it at the decision, while the before-state and the commit are fresh, not deferred to PR-open where the delta and its reason are lost. The PR description still carries the line-level design; the issue carries the decision trail. Applies to all three build modes: in fan-out the orchestrator owns it for the epic/sub-issue divergences a sub-PR surfaces.
 
@@ -127,7 +131,7 @@ Record the choice as `sub_pr_target: feature-branch` or `sub_pr_target: main`. T
 
 Sub-PRs into the feature branch are owned by `feature-dev-workflow:fanning-out-with-worktrees`, not this step.
 
-Once the PR to main is open — the single-PR PR, or the multi-PR integration PR — ask the user (via `AskUserQuestion`) whether to run an automated review-loop on it before handing off for external human review. If yes, **OPTIONAL SUB-SKILL:** `feature-dev-workflow:copilot-review-loop` against this PR; it drives the PR's automated (Copilot) review to clean. This is the interactive context, so a comment the loop wants to push back on pauses for the user. If no, hand off as-is.
+Once the PR to main is open — the single-PR PR, or the multi-PR integration PR — ask the user whether to run an automated review-loop on it before handing off for external human review. If yes, **OPTIONAL SUB-SKILL:** `feature-dev-workflow:copilot-review-loop` against this PR; it drives the PR's automated (Copilot) review to clean. This is the interactive context, so a comment the loop wants to push back on pauses for the user. If no, hand off as-is.
 
 Run the loop on the **final** PR diff. The Step 7 teardown is the last commit on the branch, so a review run before it goes stale against what external reviewers actually see. If the teardown will land after a clean review, defer the loop until after the teardown commit (or re-run it afterward) — and when CI gates the teardown, that means running the loop once the teardown commit is pushed and green, not at PR-open.
 
@@ -158,7 +162,7 @@ Delete the plan + state file once the work is genuinely done. They are scratch; 
 - **The repo has one** → the spec does not merge as-is. Distill its lasting architectural decisions into that format — one record per coherent decision bundle, following the house format and any authoring skill the repo provides — present the drafts for user review, and land the approved records with the teardown; the spec is deleted alongside the plan and state file. A year out, engineers read the repo's canonical decision record, not a feature-scoped design doc in a scratch path; a spec that "stays" outside that record is durable in letter, not in function. The distilled records carry the decisions, alternatives, and consequences; the operational detail they leave behind lives on in the merged code, its tests, and the docs written at Step 5.
 - **The repo has none** → the spec stays as the feature's durable design record.
 
-**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of the distilled decision records. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the house format still decides the sections and what they hold. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed with `/plugin marketplace add AminBlg/SimpleEnglish` and then `/plugin install simple-english@simple-english`. Then write short, plain, active sentences without it.
+**OPTIONAL SUB-SKILL:** `simple-english:simple-english` for the prose of the distilled decision records. If it is available, load it before you draft and write the sentences under it. Where its formatting rules (headings, bold, lists, or its register for chat replies) differ from the host skill or its template, the host skill and its template win. It sets sentence style only: the house format still decides the sections and what they hold. If the skill is not available, do not stop or wait for it. If you have not already done so in this session, tell the user once that it can be installed from [Simple English](https://github.com/AminBlg/SimpleEnglish) with the host’s plugin installer. Then write short, plain, active sentences without it.
 
 **The teardown is the last commit on the feature branch; what gates it depends on whether the repo runs CI on the integration PR.** Settle that first by inspecting the repo's CI configuration — is a pipeline wired to run on this PR's branch? Decide from the configuration, not from a momentary `gh pr checks` reading: zero checks *reported* can mean either "no CI exists" or "CI hasn't registered yet," and you can't tell those apart by polling.
 
