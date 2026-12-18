@@ -30,7 +30,7 @@ Everything: frontmatter (`status`, the `sub_pr_*` configuration, branch/worktree
 
 ### 3. Verify before trusting
 
-Resolve relative worktree paths from the main checkout, the first entry in `git worktree list`. Match each branch or stack to its live worktree before using any recorded path, including an absolute path from another machine. If no worktree matches, report the missing checkout. Keep worktree paths relative to the main checkout when updating shared state.
+Resolve relative worktree paths from the main checkout identified in Step 1. Match each branch or stack to its live worktree before using any recorded path, including an absolute path from another machine. If no worktree matches, report the missing checkout. Keep worktree paths relative to the main checkout when updating shared state.
 
 The state file is authoritative for intent, decisions, pointers, and recorded user configuration; live git/GitHub/filesystem are authoritative for every mutable fact. On disagreement, reality wins — reconcile the state file first (commit and push it, or save it in place when the project does not commit it) before proposing any mutation.
 
