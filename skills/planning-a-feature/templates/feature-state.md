@@ -3,7 +3,7 @@ Orchestration state file for a planned feature. See ${CLAUDE_PLUGIN_ROOT}/skills
 
 This file is scratch — same lifecycle as the plan. Tracked in git so it survives sessions, worktrees, and machines; deleted by the orchestrator's last commit when the feature ships (every sub-issue closed). When the project does not commit this file, the spec, or the plan, that file lives in the main checkout instead, never in a worktree that a session made: use its absolute path, save it in place wherever a skill says to commit or push it, and delete it from disk where a skill says to delete it in a commit (see step 2 of the skill). A relative spec or plan path in a local state file is a path on `feature_branch`, not in the checkout that holds this file.
 
-Replace `<worktrees>` with the actual worktree directory. Keep recorded paths when resuming.
+Record worktree paths relative to the main checkout (the first entry in `git worktree list`). Replace `<worktrees>` with that relative directory.
 
 The `status:` field is one of: planning | foundational-wave | consumer-wave | review | merged.
 -->
@@ -106,5 +106,5 @@ For a fresh session resuming this work: invoke `feature-dev-workflow:resuming-a-
 2. Read the plan at the path in the `plan:` frontmatter. If this file is local, a relative path is a path on `feature_branch`: read it in the worktree that `git worktree list` shows on that branch, or with `git show <feature_branch>:<path>` when there is none. The same holds for the spec.
 3. Read the spec at the path in the `spec:` frontmatter.
 4. Verify each open PR's actual state via `gh pr view <num>`.
-5. For each `in-progress` or `draft` row, `cd` to the worktree path and check `git status -sb` — an `ahead` count in the header means unpushed commits, and no upstream in the header means the branch was never pushed at all.
+5. For each `in-progress` or `draft` row, find the branch or stack in `git worktree list`, `cd` to its live worktree and check `git status -sb` — an `ahead` count in the header means unpushed commits, and no upstream in the header means the branch was never pushed at all.
 6. Re-dispatch subagents as needed per `feature-dev-workflow:developing-a-feature` (parallel waves still in flight; the orchestrator watch loop continues), or work the `## Pending snapshot` when development is past.

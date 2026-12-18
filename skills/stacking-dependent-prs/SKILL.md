@@ -11,7 +11,7 @@ description:
 
 Before a step that requires subagents, check that the host supports the required dispatch and communication and that you have permission. If either is missing, pause and tell the user what the step needs. Keep independent review and merge approvals intact.
 
-Use the recorded worktree paths when resuming. For new worktrees, replace `<worktrees>` with the project's absolute worktree directory. If none is set, use a sibling directory outside the main checkout. Quote paths that contain spaces.
+In commands, replace `<worktrees>` with the project's worktree directory or a sibling directory outside the main checkout. Quote the full path. Record worktree paths relative to the main checkout in shared state. Before reusing a path, check it against `git worktree list` and use the live path for that branch or stack.
 
 ## When to invoke
 

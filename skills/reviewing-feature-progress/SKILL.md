@@ -8,7 +8,7 @@ description:
 
 # reviewing-feature-progress
 
-Use the recorded worktree paths when resuming. For new worktrees, replace `<worktrees>` with the project's absolute worktree directory. If none is set, use a sibling directory outside the main checkout. Quote paths that contain spaces.
+In commands, replace `<worktrees>` with the project's worktree directory or a sibling directory outside the main checkout. Quote the full path. Record worktree paths relative to the main checkout in shared state. Before reusing a path, check it against `git worktree list` and use the live path for that branch or stack.
 
 ## When to invoke
 

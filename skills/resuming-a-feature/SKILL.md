@@ -26,9 +26,11 @@ A user-provided path wins. Otherwise search every checkout: `ls docs/superpowers
 
 ### 2. Read it in full, then the plan and spec
 
-Everything: frontmatter (`status`, the `sub_pr_*` configuration, branch/worktree/artifact paths), `## Phases`, the `## PRs / worktrees` table, `## Contracts`, `## Bubble-up log`, `## Pending snapshot`, the resume checklist. Then the plan and spec at the recorded paths. A relative path in a state file that the project does not commit is a path on its `feature_branch`, not in the checkout that holds the state file: read it in the worktree that `git worktree list` shows on that branch, or with `git show <feature_branch>:<path>` when there is none (`origin/<feature_branch>` when the branch is not local). They may already be torn down late in the lifecycle; that is normal, not drift.
+Everything: frontmatter (`status`, the `sub_pr_*` configuration, branch/worktree/artifact paths), `## Phases`, the `## PRs / worktrees` table, `## Contracts`, `## Bubble-up log`, `## Pending snapshot`, the resume checklist. Then the plan and spec at the recorded paths. A relative plan or spec path in a state file that the project does not commit is a path on its `feature_branch`, not in the checkout that holds the state file: read it in the worktree that `git worktree list` shows on that branch, or with `git show <feature_branch>:<path>` when there is none (`origin/<feature_branch>` when the branch is not local). They may already be torn down late in the lifecycle; that is normal, not drift.
 
 ### 3. Verify before trusting
+
+Resolve relative worktree paths from the main checkout, the first entry in `git worktree list`. Match each branch or stack to its live worktree before using any recorded path, including an absolute path from another machine. If no worktree matches, report the missing checkout. Keep worktree paths relative to the main checkout when updating shared state.
 
 The state file is authoritative for intent, decisions, pointers, and recorded user configuration; live git/GitHub/filesystem are authoritative for every mutable fact. On disagreement, reality wins — reconcile the state file first (commit and push it, or save it in place when the project does not commit it) before proposing any mutation.
 
