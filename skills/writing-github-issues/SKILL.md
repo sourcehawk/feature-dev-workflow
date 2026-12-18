@@ -43,7 +43,9 @@ GitHub doesn't render HTML comments, so leaving the template guidance in place i
 
 ## Step 1: pick the template
 
-Three templates live under `templates/`. The choice is a single judgment call — make it explicit; don't default to the smallest shape.
+For `${CLAUDE_PLUGIN_ROOT}`, substitute the absolute directory above `skills/` in this installed skill's path before reading files or running commands. Do not rely on a shell variable.
+
+Choose the template explicitly. Do not default to the smallest shape.
 
 ```
 Is the work one self-contained change that ships in one PR?
@@ -62,9 +64,9 @@ For brainstorm output specifically: ask whether the outcome spans multiple featu
 
 | Template          | When                                                                                 | Label              |
 | ----------------- | ------------------------------------------------------------------------------------ | ------------------ |
-| `epic.md`         | Multi-chunk work; parent of feature/task/bug sub-issues                              | `epic`             |
-| `feature.md`      | One self-contained capability or refactor                                            | `feature` or `task`|
-| `bug.md`          | Unintended behaviour; broken contract; regression                                    | `bug`              |
+| `${CLAUDE_PLUGIN_ROOT}/skills/writing-github-issues/templates/epic.md`         | Multi-chunk work; parent of feature/task/bug sub-issues                              | `epic`             |
+| `${CLAUDE_PLUGIN_ROOT}/skills/writing-github-issues/templates/feature.md`      | One self-contained capability or refactor                                            | `feature` or `task`|
+| `${CLAUDE_PLUGIN_ROOT}/skills/writing-github-issues/templates/bug.md`          | Unintended behaviour; broken contract; regression                                    | `bug`              |
 
 ## Don't hard-wrap markdown prose
 

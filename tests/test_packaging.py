@@ -43,8 +43,18 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"feature-dev-workflow:([\w-]+)", user)), set(SKILLS))
         for name, path in SKILLS.items():
             with self.subTest(skill=name):
-                header = path.read_text(encoding="utf-8").split("---", 2)[1]
-                self.assertIn(f"name: {name}", header.splitlines())
+                text = path.read_text(encoding="utf-8")
+                header = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
+                self.assertIsNotNone(header, "missing frontmatter delimiters")
+                self.assertIn(f"name: {name}", header[1].splitlines())
+                self.assertRegex(header[1], r"(?m)^description:\s+Use\b")
+
+    def test_bundled_templates_have_installed_paths(self):
+        for template in (ROOT / "skills").glob("*/templates/*"):
+            if template.is_file():
+                skill = template.parents[1] / "SKILL.md"
+                reference = "${CLAUDE_PLUGIN_ROOT}/" + template.relative_to(ROOT).as_posix()
+                self.assertIn(reference, skill.read_text(encoding="utf-8"), str(template))
 
     def test_skill_and_resource_links_resolve(self):
         files = [ROOT / "README.md", ROOT / "templates/project.md", ROOT / "templates/user.md"]
