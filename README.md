@@ -6,20 +6,30 @@ You invoke one skill at feature conception (`feature-dev-workflow:planning-a-fea
 
 ## Why this exists
 
-Real-world software development has a shape. You plan a feature, then break it into smaller tasks so the work stays coherent and each piece is reviewable in a small batch. That discipline is what keeps a codebase legible: every change has an intent, a reviewer, and a trail back to the decision that motivated it.
+An AI agent can build a whole feature in one session. What you often get is one large diff with no plan behind it. A reviewer cannot tell which decisions were deliberate, and a design mistake shows up only after all the code exists. It is also slow, because one session builds every part in sequence. If that session ends early, its knowledge of the work is lost.
 
-AI lets you skip all of that. You can hand a model the whole feature and have it one-shot the implementation in a single sweep. It looks like the fast path, but you lose the visibility and the review discipline, and you are left with one opaque diff that has no plan behind it and nothing a reviewer can follow. Reviewability is the missing link in AI-driven development: teams have long treated review as a discipline, but one-shotting discards it exactly when the volume of machine-written code makes it matter most. It is not even the fast path: a single sweep is serial, so the whole feature waits on one long session.
+This plugin changes two things: the agent splits the work before it builds, and it keeps the state of the work outside the session.
 
-This plugin keeps the engineering discipline while still using the agent to move fast. It makes agent-driven development follow the same standard a senior team already uses:
+### Parallel work in reviewable parts
 
-- **Design before code.** A brainstorm produces a spec, plus an ADR when the decision is cross-cutting, that a human approves before any implementation starts.
-- **Work is tracked.** Every change maps to a GitHub issue, or an epic with sub-issues, so the plan is visible to the whole team and not just the agent.
-- **Changes ship in reviewable batches.** A single self-contained change is one PR. A larger feature becomes a set of PRs on a feature branch, each independently reviewable.
-- **Quality gates are explicit.** Tests come first, verification runs before anything is called done, and a human reviews the integration before it merges.
+The plan divides the feature into pull requests and defines the interfaces between them. Subagents then build the independent parts at the same time, each in its own Git worktree.
 
-The result is agent speed without the output becoming a black box: legible artifacts (specs, issues, plans, PRs), incremental review, and a clear audit trail.
+- **Faster implementation.** Independent parts do not wait for each other, so a large feature takes less time from plan to merge.
+- **Easier review.** Each pull request covers one part of the feature and is small enough to review on its own.
+- **Focused agents.** Each subagent works with the context of its own part, not with the whole feature.
 
-It is also the faster path. Breaking the feature into independent PRs lets the multi-PR flow fan the work out across parallel subagents, each in its own worktree, so independent pieces are built concurrently rather than waiting in one serial sweep. That wins on wall-clock time and on tokens, because each subagent holds only its own slice of context instead of the whole feature at once.
+### Resume at any point, from anywhere
+
+A state file on the feature branch records the phase, the pull requests, the worktrees, the decisions and the next actions. You can stop at any point and continue in a new session, on another machine, or hand the feature to a teammate. The new session compares the file with Git and GitHub before it continues, so it starts from what is true now. You do not have to explain the work again.
+
+### Control over the result
+
+- You approve a spec before the agent writes code, so a wrong direction costs a conversation and not a rewrite.
+- The plan sets shared conventions, and a checkpoint after each wave of parallel work makes sure that the merged parts still match.
+- GitHub issues hold the work, so your team can follow it without access to the agent session.
+- Tests and a local review run before a pull request is ready, so reviewers see fewer defects that the agent can find itself.
+
+A small feature stays one pull request and skips the parallel steps. For a one-off fix, skip the planning flow.
 
 ## Skills
 
