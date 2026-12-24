@@ -20,7 +20,9 @@ The plan divides the feature into pull requests and defines the interfaces betwe
 
 ### Resume at any point, from anywhere
 
-A state file on the feature branch records the phase, the pull requests, the worktrees, the decisions and the next actions. You can stop at any point and continue in a new session, on another machine, or hand the feature to a teammate. The new session compares the file with Git and GitHub before it continues, so it starts from what is true now. You do not have to explain the work again.
+Planning ends with a state file that the agent commits to the feature branch and pushes. The file records the phase, the pull requests, the worktrees, the decisions and the next actions. From then on, you can stop at any point and ask a new session to resume the feature, on another machine too, or hand it to a teammate. The new session compares the file with Git and GitHub before it continues, so it starts from what is true now. You do not have to explain the work again.
+
+Before you change machines, push your branches. If your project ignores planning files in Git, the state file stays on the machine that made it.
 
 ### Control over the result
 
@@ -100,6 +102,8 @@ This plugin depends on the [superpowers](https://github.com/obra/superpowers) pl
 Install [GitHub CLI](https://cli.github.com/) and run `gh auth login` if you have not signed in.
 
 The skills that ship a script need Python 3.9 or later as `python3`, with no extra packages. macOS provides it with the Xcode Command Line Tools. A skill whose script cannot run says so once per session and continues with a weaker fallback.
+
+The multi-PR flow reviews each sub-PR with a skill named `review`, which this plugin does not include. If your host does not have one, add one before you use that flow.
 
 Stacked PRs (a linear chain where each PR builds on the one before it) also need GitHub's official [`gh stack`](https://github.com/github/gh-stack) extension. The skills check for it before any stacked work and ask you to install it if it is missing:
 
