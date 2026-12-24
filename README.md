@@ -1,6 +1,6 @@
 # feature-dev-workflow
 
-A plugin for Claude Code and Codex CLI that turns feature development into a visible, reviewable process. It packages an end-to-end workflow as a set of composable skills that an agent follows from a feature's conception through to merge.
+A plugin for Claude Code, Codex CLI, Antigravity CLI and Gemini CLI that turns feature development into a visible, reviewable process. It packages an end-to-end workflow as a set of composable skills that an agent follows from a feature's conception through to merge.
 
 You invoke one skill at feature conception (`feature-dev-workflow:planning-a-feature`), and the `REQUIRED SUB-SKILL` markers inside each skill body walk the agent to the next step. The [How it works](#how-it-works) diagram below shows the full flow.
 
@@ -97,7 +97,7 @@ Stacked PRs (a linear chain where each PR builds on the one before it) also need
 gh extension install github/gh-stack
 ```
 
-For the optional companion skill, run `gh skill install github/gh-stack gh-stack --agent codex --scope user`. For Claude Code, use `--agent claude-code`.
+For the optional companion skill, run `gh skill install github/gh-stack gh-stack --agent codex --scope user`. For Claude Code, use `--agent claude-code`. For Antigravity CLI, use `--agent antigravity-cli`. For Gemini CLI, use `--agent gemini-cli`.
 
 ## Install
 
@@ -123,6 +123,28 @@ Install Superpowers from the official plugin marketplace. Then run these command
 
 For local development, use `/plugin marketplace add /path/to/feature-dev-workflow` as the first command.
 
+### Antigravity CLI
+
+Run these commands in a terminal to install Superpowers and the workflow for your user account.
+
+```sh
+agy plugin install https://github.com/obra/superpowers
+agy plugin install https://github.com/sourcehawk/feature-dev-workflow
+```
+
+To update, run the same commands again. For local development, run `agy plugin install /path/to/feature-dev-workflow`. Antigravity copies the files. Reinstall after changing the checkout.
+
+### Gemini CLI
+
+Run these commands in a terminal to install Superpowers and the workflow for your user account.
+
+```sh
+gemini extensions install https://github.com/obra/superpowers
+gemini extensions install https://github.com/sourcehawk/feature-dev-workflow
+```
+
+To update, run `gemini extensions update feature-dev-workflow`. For local development, run `gemini extensions link /path/to/feature-dev-workflow`, which uses the checkout in place.
+
 ### Use the workflow in every project
 
 Append the body of [the user template](templates/user.md) to your user instructions. Keep existing preferences and replace an older workflow block if present. To include the workflow diagram and project rules, add [the project template](templates/project.md) to the project file.
@@ -131,8 +153,10 @@ Append the body of [the user template](templates/user.md) to your user instructi
 | --- | --- | --- |
 | Codex CLI | `~/.codex/AGENTS.md` or `$CODEX_HOME/AGENTS.md` | `AGENTS.md` |
 | Claude Code | `~/.claude/CLAUDE.md` | `CLAUDE.md` |
+| Antigravity CLI | `~/.gemini/GEMINI.md` | `AGENTS.md` or `GEMINI.md` |
+| Gemini CLI | `~/.gemini/GEMINI.md` | `GEMINI.md` |
 
-Start a fresh session in another project and ask which skill to load before planning a feature. Expect `feature-dev-workflow:planning-a-feature` unless the project specifies another skill. Both hosts use the same templates. Update pasted blocks when the templates change.
+Start a fresh session in another project and ask which skill to load before planning a feature. Expect `feature-dev-workflow:planning-a-feature` unless the project specifies another skill. Antigravity CLI and Gemini CLI list the skill as `planning-a-feature`, without the prefix. All hosts use the same templates. Update pasted blocks when the templates change.
 
 Keep project memory on to get the most from `bounding-heavy-commands`. In Claude Code that is auto memory, which is on by default. The skill saves the measured memory budget and the bounded command line of each heavy command there, so a later session starts with them. With memory off, each session measures the commands again, and each first measurement holds the default budget, or runs alone in the queue where there is no hard cap, so the sessions wait for each other more often. A command that a session did not measure runs under the default budget, which can be less than the command needs.
 

@@ -1,4 +1,4 @@
-"""Check the files a user gets from either marketplace."""
+"""Check the files a user gets on each supported host."""
 
 import json
 import re
@@ -36,6 +36,14 @@ class PackagingTests(unittest.TestCase):
                 self.assertEqual(catalog["name"], claude["name"])
                 entries = [p for p in catalog["plugins"] if p["name"] == claude["name"]]
                 self.assertEqual([p["source"] for p in entries], [source])
+
+    def test_google_manifests_match_the_claude_release(self):
+        claude = read_json(".claude-plugin/plugin.json")
+        for path in (".antigravity-plugin/plugin.json", "gemini-extension.json"):
+            with self.subTest(path=path):
+                manifest = read_json(path)
+                for field in ("name", "version", "repository", "description"):
+                    self.assertEqual(claude[field], manifest[field], field)
 
     def test_discovered_skills_match_user_instructions(self):
         self.assertTrue(SKILLS)

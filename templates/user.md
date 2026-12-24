@@ -1,5 +1,5 @@
 <!--
-Paste the block below into ~/.claude/CLAUDE.md for Claude Code or ~/.codex/AGENTS.md for Codex after installing the plugin at user scope. Omit this comment.
+Paste the block below into ~/.claude/CLAUDE.md for Claude Code, ~/.codex/AGENTS.md for Codex, or ~/.gemini/GEMINI.md for Antigravity CLI and Gemini CLI after installing the plugin at user scope. Omit this comment.
 -->
 
 ## Skills: load before you act
