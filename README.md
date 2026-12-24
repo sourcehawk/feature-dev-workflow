@@ -1,25 +1,37 @@
 # feature-dev-workflow
 
-A plugin for Claude Code and Codex CLI that turns feature development into a visible, reviewable process. It packages an end-to-end workflow as a set of composable skills that an agent follows from a feature's conception through to merge.
+A plugin for Claude Code, Codex CLI, Antigravity CLI and Gemini CLI that turns feature development into a visible, reviewable process. It packages an end-to-end workflow as a set of composable skills that an agent follows from a feature's conception through to merge.
 
 You invoke one skill at feature conception (`feature-dev-workflow:planning-a-feature`), and the `REQUIRED SUB-SKILL` markers inside each skill body walk the agent to the next step. The [How it works](#how-it-works) diagram below shows the full flow.
 
 ## Why this exists
 
-Real-world software development has a shape. You plan a feature, then break it into smaller tasks so the work stays coherent and each piece is reviewable in a small batch. That discipline is what keeps a codebase legible: every change has an intent, a reviewer, and a trail back to the decision that motivated it.
+An AI agent can build a whole feature in one session. What you often get is one large diff with no plan behind it. A reviewer cannot tell which decisions were deliberate, and a design mistake shows up only after all the code exists. It is also slow, because one session builds every part in sequence. If that session ends early, its knowledge of the work is lost.
 
-AI lets you skip all of that. You can hand a model the whole feature and have it one-shot the implementation in a single sweep. It looks like the fast path, but you lose the visibility and the review discipline, and you are left with one opaque diff that has no plan behind it and nothing a reviewer can follow. Reviewability is the missing link in AI-driven development: teams have long treated review as a discipline, but one-shotting discards it exactly when the volume of machine-written code makes it matter most. It is not even the fast path: a single sweep is serial, so the whole feature waits on one long session.
+This plugin changes two things: the agent splits the work before it builds, and it keeps the state of the work outside the session.
 
-This plugin keeps the engineering discipline while still using the agent to move fast. It makes agent-driven development follow the same standard a senior team already uses:
+### Parallel work in reviewable parts
 
-- **Design before code.** A brainstorm produces a spec, plus an ADR when the decision is cross-cutting, that a human approves before any implementation starts.
-- **Work is tracked.** Every change maps to a GitHub issue, or an epic with sub-issues, so the plan is visible to the whole team and not just the agent.
-- **Changes ship in reviewable batches.** A single self-contained change is one PR. A larger feature becomes a set of PRs on a feature branch, each independently reviewable.
-- **Quality gates are explicit.** Tests come first, verification runs before anything is called done, and a human reviews the integration before it merges.
+The plan divides the feature into pull requests and defines the interfaces between them. Subagents then build the independent parts at the same time, each in its own Git worktree.
 
-The result is agent speed without the output becoming a black box: legible artifacts (specs, issues, plans, PRs), incremental review, and a clear audit trail.
+- **Faster implementation.** Independent parts do not wait for each other, so a large feature takes less time from plan to merge.
+- **Easier review.** Each pull request covers one part of the feature and is small enough to review on its own.
+- **Focused agents.** Each subagent works with the context of its own part, not with the whole feature.
 
-It is also the faster path. Breaking the feature into independent PRs lets the multi-PR flow fan the work out across parallel subagents, each in its own worktree, so independent pieces are built concurrently rather than waiting in one serial sweep. That wins on wall-clock time and on tokens, because each subagent holds only its own slice of context instead of the whole feature at once.
+### Resume at any point, from anywhere
+
+Planning ends with a state file that the agent commits to the feature branch and pushes. The file records the phase, the pull requests, the worktrees, the decisions and the next actions. From then on, you can stop at any point and ask a new session to resume the feature, on another machine too, or hand it to a teammate. The new session compares the file with Git and GitHub before it continues, so it starts from what is true now. You do not have to explain the work again.
+
+Before you change machines, push your branches. On the other machine, check out the feature branch before you ask to resume. If your project ignores planning files in Git, the state file stays on the machine that made it.
+
+### Control over the result
+
+- You approve a spec before the agent writes code, so a wrong direction costs a conversation and not a rewrite.
+- The plan sets shared conventions, and a checkpoint after each wave of parallel work makes sure that the merged parts still match.
+- GitHub issues hold the work, so your team can follow it without access to the agent session.
+- Tests and a local review run before a pull request is ready, so reviewers see fewer defects that the agent can find itself.
+
+A small feature stays one pull request and skips the parallel steps. For a one-off fix, skip the planning flow.
 
 ## Skills
 
@@ -91,13 +103,15 @@ Install [GitHub CLI](https://cli.github.com/) and run `gh auth login` if you hav
 
 The skills that ship a script need Python 3.9 or later as `python3`, with no extra packages. macOS provides it with the Xcode Command Line Tools. A skill whose script cannot run says so once per session and continues with a weaker fallback.
 
+The workflow reviews each sub-PR, and each task of a single PR that has two or more independent tasks, with a skill named `review`. This plugin does not include it. If your host does not have one, add one.
+
 Stacked PRs (a linear chain where each PR builds on the one before it) also need GitHub's official [`gh stack`](https://github.com/github/gh-stack) extension. The skills check for it before any stacked work and ask you to install it if it is missing:
 
 ```
 gh extension install github/gh-stack
 ```
 
-For the optional companion skill, run `gh skill install github/gh-stack gh-stack --agent codex --scope user`. For Claude Code, use `--agent claude-code`.
+For the optional companion skill, run `gh skill install github/gh-stack gh-stack --agent codex --scope user`. For Claude Code, use `--agent claude-code`. For Antigravity CLI, use `--agent antigravity-cli`. For Gemini CLI, use `--agent gemini-cli`.
 
 ## Install
 
@@ -123,6 +137,28 @@ Install Superpowers from the official plugin marketplace. Then run these command
 
 For local development, use `/plugin marketplace add /path/to/feature-dev-workflow` as the first command.
 
+### Antigravity CLI
+
+Run these commands in a terminal to install Superpowers and the workflow for your user account.
+
+```sh
+agy plugin install https://github.com/obra/superpowers
+agy plugin install https://github.com/sourcehawk/feature-dev-workflow
+```
+
+To update, run the same commands again. For local development, run `agy plugin install /path/to/feature-dev-workflow`. Antigravity copies the files. Reinstall after changing the checkout.
+
+### Gemini CLI
+
+Run these commands in a terminal to install Superpowers and the workflow for your user account.
+
+```sh
+gemini extensions install https://github.com/obra/superpowers
+gemini extensions install https://github.com/sourcehawk/feature-dev-workflow
+```
+
+To update, run `gemini extensions update feature-dev-workflow`. For local development, run `gemini extensions link /path/to/feature-dev-workflow`, which uses the checkout in place.
+
 ### Use the workflow in every project
 
 Append the body of [the user template](templates/user.md) to your user instructions. Keep existing preferences and replace an older workflow block if present. To include the workflow diagram and project rules, add [the project template](templates/project.md) to the project file.
@@ -131,8 +167,10 @@ Append the body of [the user template](templates/user.md) to your user instructi
 | --- | --- | --- |
 | Codex CLI | `~/.codex/AGENTS.md` or `$CODEX_HOME/AGENTS.md` | `AGENTS.md` |
 | Claude Code | `~/.claude/CLAUDE.md` | `CLAUDE.md` |
+| Antigravity CLI | `~/.gemini/GEMINI.md` | `AGENTS.md` or `GEMINI.md` |
+| Gemini CLI | `~/.gemini/GEMINI.md` | `GEMINI.md` |
 
-Start a fresh session in another project and ask which skill to load before planning a feature. Expect `feature-dev-workflow:planning-a-feature` unless the project specifies another skill. Both hosts use the same templates. Update pasted blocks when the templates change.
+Start a fresh session in another project and ask which skill to load before planning a feature. Expect `feature-dev-workflow:planning-a-feature` unless the project specifies another skill. Antigravity CLI and Gemini CLI list the skill as `planning-a-feature`, without the prefix. All hosts use the same templates. Update pasted blocks when the templates change.
 
 Keep project memory on to get the most from `bounding-heavy-commands`. In Claude Code that is auto memory, which is on by default. The skill saves the measured memory budget and the bounded command line of each heavy command there, so a later session starts with them. With memory off, each session measures the commands again, and each first measurement holds the default budget, or runs alone in the queue where there is no hard cap, so the sessions wait for each other more often. A command that a session did not measure runs under the default budget, which can be less than the command needs.
 

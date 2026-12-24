@@ -15,9 +15,9 @@ Before you open a PR:
 
 ## What this repo is
 
-One workflow plugin for Claude Code and Codex CLI. Both hosts load the same `skills/` tree.
+One workflow plugin for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. All hosts load the same `skills/` tree.
 
-- Keep `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` on the same version. The marketplaces are `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`.
+- Keep `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.antigravity-plugin/plugin.json`, and `gemini-extension.json` on the same version. The marketplaces are `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`.
 - The only runtime dependencies are the [superpowers](https://github.com/obra/superpowers) plugin, the `gh` CLI, the official [`gh stack`](https://github.com/github/gh-stack) extension for `gh`, which the skills require only for stacked PRs, and Python 3.9 or later, which the skills require only for the scripts they ship. Keep it that way. Do not add a third-party dependency to make a skill work.
 
 ## Editing skills
