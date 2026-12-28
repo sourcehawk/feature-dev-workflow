@@ -53,6 +53,21 @@ A heading labeled "Contract" does not make the paragraph under it one. If it res
 // drain_queue empties the queue called name and returns the message count.
 ```
 
+**Name a thing with the word that its reader already knows.** Do this before you write the comment, for the declaration and for each other name that your change adds. Look for the word in the text that users see (a status, a message), then in the public interface, then in the domain. If one of them has a word for the case, that word goes in the name and in the comment. If none has, say what the thing is in plain words. A word that you coined means nothing to a reader who did not watch you write the code, and no comment repairs it: rename first, then write the comment.
+
+```
+// Users see the status "Undeliverable" on these parcels.
+
+// BAD: "orphans" is a word that only this code uses
+// next_orphan returns the orphan that waited longest.
+function next_orphan(parcels)
+
+// GOOD: the word that users see
+// next_undeliverable_parcel returns the undeliverable parcel that
+// waited longest.
+function next_undeliverable_parcel(parcels)
+```
+
 **The decision of the caller sets the size.** A doc comment holds what someone needs to call the declaration and to use what it gives back. A fact that does not change what the caller writes is not part of the contract, however true it is and however hard it was to learn.
 
 **Move a fact, do not delete it.** The fact that moves is one that the code cannot show; a description of how the body works is not such a fact. The reason that a line exists goes in one short comment beside that line. A constraint that applies at one call site goes at that call site. The comparison of options, and why this one won, goes in the pull request body. When the same fact is in the doc comment and again at the line that it constrains, keep one copy. Keep it in the doc comment when the caller must handle it. Otherwise keep it at the line, because a copy in the doc comment is far from the code that can make it false.
@@ -119,8 +134,9 @@ When you see one of these in your own diff, stop and correct it before you conti
 
 - A comment and the line under it say the same thing.
 - You wrote a comment to explain a name that you could have changed.
+- A name or a comment uses a word that you coined, and the text that users see, the public interface, or the domain has a word for the same thing.
 - The comment describes the change, not the code that is there.
-- You edit a comment to answer a review finding, and no code line changes in the same hunk, unless the finding shows that the comment is false about the code as it is, names a fact of the contract that the doc comment lacks, names a parameter that does not read as English (§Doc comments), or names a fact that the code cannot show, which goes in one short comment beside the line that it constrains.
+- You edit a comment to answer a review finding, and no code line changes in the same hunk, unless the finding shows that the comment is false about the code as it is, names a fact of the contract that the doc comment lacks, names a parameter that does not read as English (§Doc comments), says that the comment is not clear and each name in it is already a word that the reader knows, or names a fact that the code cannot show, which goes in one short comment beside the line that it constrains.
 - A doc comment got a paragraph about how the body works.
 - A doc comment is longer than the body that it documents, and it does not generate text that users read.
 - The same fact is in the doc comment and at the line it constrains.
