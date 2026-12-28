@@ -56,16 +56,15 @@ A heading labeled "Contract" does not make the paragraph under it one. If it res
 **Name a thing with the word that its reader already knows.** Do this before you write the comment, for each name that your change adds, the declaration included. Look for the word in the text that users see (a status, a message), then in the public interface, then in the domain. If one of them has a word for the case, that word goes in the name and in the comment. If none has, say what the thing is in plain words. A word that you coined means nothing to a reader who did not watch you write the code, and no comment repairs it: rename first, then write the comment.
 
 ```
-// Users see the status "Undeliverable" on these parcels.
+// Users see the status "Skipped" on these items.
 
 // BAD: "orphans" is a word that only this code uses
 // next_orphan returns the orphan that waited longest.
-function next_orphan(parcels)
+function next_orphan(items)
 
 // GOOD: the word that users see
-// next_undeliverable_parcel returns the undeliverable parcel that
-// waited longest.
-function next_undeliverable_parcel(parcels)
+// next_skipped_item returns the skipped item that waited longest.
+function next_skipped_item(items)
 ```
 
 **The decision of the caller sets the size.** A doc comment holds what someone needs to call the declaration and to use what it gives back. A fact that does not change what the caller writes is not part of the contract, however true it is and however hard it was to learn.
