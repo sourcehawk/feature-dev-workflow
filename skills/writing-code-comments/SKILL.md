@@ -136,7 +136,7 @@ When you see one of these in your own diff, stop and correct it before you conti
 - You wrote a comment to explain a name that you could have changed.
 - A name or a comment uses a word that you coined, and the text that users see, the public interface, or the domain has a word for the same thing.
 - The comment describes the change, not the code that is there.
-- You edit a comment to answer a review finding, and no code line changes in the same hunk, unless the finding shows that the comment is false about the code as it is, names a fact of the contract that the doc comment lacks, names a parameter that does not read as English (§Doc comments), says that the comment is not clear and each name in it is already a word that the reader knows, or names a fact that the code cannot show, which goes in one short comment beside the line that it constrains.
+- You edit a comment to answer a review finding, and no code line changes in the same hunk, unless the finding shows that the comment is false about the code as it is, names a fact of the contract that the doc comment lacks, names a parameter that does not read as English (§Doc comments), says that the comment is not clear and each name in it is a word that the reader knows or a name that you cannot change, or names a fact that the code cannot show, which goes in one short comment beside the line that it constrains.
 - A doc comment got a paragraph about how the body works.
 - A doc comment is longer than the body that it documents, and it does not generate text that users read.
 - The same fact is in the doc comment and at the line it constrains.
