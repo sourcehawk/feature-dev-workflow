@@ -9,7 +9,7 @@ description: Use when about to write, edit, or delete a comment in source code, 
 
 A comment is a claim that someone has to keep true for as long as the code lives. The compiler, the tests, and the running program check the code. Nothing checks the comment. **Write only the claims worth maintaining: the facts a reader needs and the code cannot show.**
 
-This skill decides whether a comment exists and what it holds. It decides what a doc comment must say. The skill `feature-dev-workflow:testing-a-feature` writes tests from what a doc comment promises, so a promise that is missing from the doc comment is a test that is missing. This skill does not set sentence style, except for a parameter name in a sentence (§Doc comments).
+This skill decides whether a comment exists and what it holds. It decides what a doc comment must say. The skill `feature-dev-workflow:testing-a-feature` writes tests from what a doc comment promises, so a promise that is missing from the doc comment is a test that is missing. This skill does not set sentence style, except for a parameter name in a sentence and the word that names a thing (§Doc comments).
 
 **The project's own comment standard comes first.** If the project documents one (in its instructions file, a style guide, or a project skill), follow it. Where it is silent, this skill is the default.
 
@@ -53,7 +53,7 @@ A heading labeled "Contract" does not make the paragraph under it one. If it res
 // drain_queue empties the queue called name and returns the message count.
 ```
 
-**Name a thing with the word that its reader already knows.** Do this before you write the comment, for the declaration and for each other name that your change adds. Look for the word in the text that users see (a status, a message), then in the public interface, then in the domain. If one of them has a word for the case, that word goes in the name and in the comment. If none has, say what the thing is in plain words. A word that you coined means nothing to a reader who did not watch you write the code, and no comment repairs it: rename first, then write the comment.
+**Name a thing with the word that its reader already knows.** Do this before you write the comment, for each name that your change adds, the declaration included. Look for the word in the text that users see (a status, a message), then in the public interface, then in the domain. If one of them has a word for the case, that word goes in the name and in the comment. If none has, say what the thing is in plain words. A word that you coined means nothing to a reader who did not watch you write the code, and no comment repairs it: rename first, then write the comment.
 
 ```
 // Users see the status "Undeliverable" on these parcels.
@@ -136,7 +136,7 @@ When you see one of these in your own diff, stop and correct it before you conti
 - You wrote a comment to explain a name that you could have changed.
 - A name or a comment uses a word that you coined, and the text that users see, the public interface, or the domain has a word for the same thing.
 - The comment describes the change, not the code that is there.
-- You edit a comment to answer a review finding, and no code line changes in the same hunk, unless the finding shows that the comment is false about the code as it is, names a fact of the contract that the doc comment lacks, names a parameter that does not read as English (§Doc comments), says that the comment is not clear and no name in it is one that you can change to a word that the reader knows, or names a fact that the code cannot show, which goes in one short comment beside the line that it constrains.
+- You edit a comment to answer a review finding, and no code line changes in the same hunk, unless the finding shows that the comment is false about the code as it is, names a fact of the contract that the doc comment lacks, names a parameter that does not read as English (§Doc comments), says that the comment is not clear and no name in it is one that your change adds and that the reader does not know, or names a fact that the code cannot show, which goes in one short comment beside the line that it constrains.
 - A doc comment got a paragraph about how the body works.
 - A doc comment is longer than the body that it documents, and it does not generate text that users read.
 - The same fact is in the doc comment and at the line it constrains.
