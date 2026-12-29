@@ -79,7 +79,7 @@ all of them.
 
 Tuning values, with their defaults:
 
-  BOUNDED_RUN_SLOT_MIB             size of one memory slot (default 256)
+  BOUNDED_RUN_SLOT_MIB             size of one memory slot; set it, also to 256, for all sessions or for none (default 256)
   BOUNDED_RUN_RESERVE_MIB          memory that the queue never gives out
   BOUNDED_RUN_MEMORY_WAIT_SECONDS  time between two lines of the wait for free memory (default 300)
 
@@ -313,7 +313,7 @@ def slot_count(total_mib: int, slot_mib: int, reserve_mib: int) -> int:
 def queue_mib(total_mib: int, slot_mib: int, reserve_mib: int, slots_per_file: int = 1) -> int:
     """Returns the most memory that the commands of the queue hold together."""
     after_reserve = total_mib - reserve_mib
-    if after_reserve >= slot_mib:
+    if after_reserve >= slot_mib * slots_per_file:
         return slot_count(total_mib, slot_mib, reserve_mib) * slot_mib
     if after_reserve > 0:
         return after_reserve
@@ -597,8 +597,10 @@ def _lock_error(path: str, error: OSError) -> WrapperError:
     return WrapperError("cannot lock %s: %s. The lock directory must be on a filesystem that supports file locks." % (path, error_text))
 
 
-def _take_slots(directory: str, file_index: int, slots: int, wanted: int, slots_per_file: int) -> Tuple[List[int], int]:
-    """Locks up to wanted free slots of one slot file that has the given number of slots.
+def _take_slots(
+    directory: str, file_index: int, slots: int, wanted: int, slots_per_file: int, only_full: bool = False,
+) -> Tuple[List[int], int]:
+    """Locks up to wanted free slots of one slot file that has the given number of slots. With only_full, locks all of them or none.
 
     Returns the descriptors that hold the slots, and the number of slots that they hold. The caller holds the turn lock.
     """
@@ -608,7 +610,7 @@ def _take_slots(directory: str, file_index: int, slots: int, wanted: int, slots_
         whole = _try_lock(path)
         if whole is not None:
             return [whole], slots
-    if slots_per_file == 1:
+    if only_full or slots_per_file == 1:
         return [], 0
     # An older wrapper locks this file for all of its memory, so the shared lock and that lock keep each other out.
     shared = _lock(path, wait=False, shared=True)
@@ -665,12 +667,13 @@ def try_reserve(
         if _count_free(directory, count, slots_per_file) < needed:
             return None
         missing = needed
-        for file_index, slots in enumerate(_slot_files(count, slots_per_file)):
-            if missing == 0:
-                break
-            descriptors, taken = _take_slots(directory, file_index, slots, missing, slots_per_file)
-            held.extend(descriptors)
-            missing -= taken
+        for only_full in (True, False):
+            for file_index, slots in enumerate(_slot_files(count, slots_per_file)):
+                if missing == 0:
+                    break
+                descriptors, taken = _take_slots(directory, file_index, slots, missing, slots_per_file, only_full)
+                held.extend(descriptors)
+                missing -= taken
         if missing:
             return None
         reservation = Reservation(held)

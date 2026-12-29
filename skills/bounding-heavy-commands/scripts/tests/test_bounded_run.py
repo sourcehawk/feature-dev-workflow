@@ -106,6 +106,8 @@ class SlotCountTest(unittest.TestCase):
     def test_slots_that_share_a_file_do_not_make_the_queue_of_a_small_machine_smaller(self):
         self.assertEqual(bounded_run.queue_mib(1960, 256, 2048, slots_per_file=8), 1960)
         self.assertEqual(bounded_run.queue_mib(4096, 256, 4096, slots_per_file=8), 2048)
+        self.assertEqual(bounded_run.queue_mib(2500, 256, 2048, slots_per_file=8), 452)
+        self.assertEqual(bounded_run.queue_mib(3900, 256, 2048, slots_per_file=8), 1852)
 
     def test_default_reserve_is_a_quarter_with_a_minimum(self):
         self.assertEqual(bounded_run.default_reserve_mib(32768), 8192)
@@ -704,15 +706,22 @@ class SharedSlotFileTest(unittest.TestCase):
         large.release()
         self.assertIsNotNone(self.take_old(2))
 
-    def test_a_try_that_cannot_succeed_keeps_few_files_open(self):
-        # Seven slots are free in each file, so one descriptor for each free slot would be 448.
-        count = 512
+    def leave_one_slot_held_in_each_file(self, files, count):
         fillers = []
-        for _ in range(64):
+        for _ in range(files):
             self.assertIsNotNone(self.take(1, count=count))
             fillers.append(self.take(7, count=count))
         for filler in fillers:
             filler.release()
+
+    def test_a_large_reservation_takes_full_files_before_single_slots(self):
+        self.leave_one_slot_held_in_each_file(5, count=80)
+        self.assertEqual(len(self.take(40, count=80).descriptors), 5)
+
+    def test_a_try_that_cannot_succeed_keeps_few_files_open(self):
+        # Seven slots are free in each file, so one descriptor for each free slot would be 70.
+        count = 80
+        self.leave_one_slot_held_in_each_file(10, count)
         opened, most_open = set(), []
         real_open, real_close = os.open, os.close
 
