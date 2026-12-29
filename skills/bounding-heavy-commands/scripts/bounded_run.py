@@ -306,15 +306,17 @@ def headroom_mib(total_mib: int, budget_mib: int, queue_mib: int) -> int:
     return max(0, min(max(MINIMUM_HEADROOM_MIB, total_mib // 10), queue_mib - budget_mib))
 
 
-def slot_count(total_mib: int, slot_mib: int, reserve_mib: int) -> int:
-    return max(1, (total_mib - reserve_mib) // slot_mib)
+def slot_count(total_mib: int, slot_mib: int, reserve_mib: int, slots_per_file: int = 1) -> int:
+    count = max(1, (total_mib - reserve_mib) // slot_mib)
+    # An older wrapper that holds the whole queue, to run alone, locks full files only, so a slot after them would be free beside it.
+    return count if count < slots_per_file else count - count % slots_per_file
 
 
 def queue_mib(total_mib: int, slot_mib: int, reserve_mib: int, slots_per_file: int = 1) -> int:
     """Returns the most memory that the commands of the queue hold together."""
     after_reserve = total_mib - reserve_mib
     if after_reserve >= slot_mib * slots_per_file:
-        return slot_count(total_mib, slot_mib, reserve_mib) * slot_mib
+        return slot_count(total_mib, slot_mib, reserve_mib, slots_per_file) * slot_mib
     if after_reserve > 0:
         return after_reserve
     return max(1, min(total_mib, slot_mib * slots_per_file))
@@ -1611,7 +1613,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
     if shutil.which(command[0], path=environ.get("PATH")) is None:
         raise WrapperError("cannot start '%s': the command does not exist" % command[0])
 
-    count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib)
+    count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     needed = slots_needed(budget, settings.slot_mib, count)
     if settings.reserve_mib >= settings.total_mib:
         log("WARNING: the reserve of %d MiB leaves no memory of the %d MiB of the machine; the queue does not keep the reserve" % (settings.reserve_mib, settings.total_mib))
@@ -1796,7 +1798,7 @@ def check(
     running commands, or None where they cannot be counted; by default the check finds them as a run does.
     """
     settings = Settings(environ)
-    count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib)
+    count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     uid = os.getuid()
     directory = lock_directory(environ, uid)

@@ -93,6 +93,13 @@ class SlotCountTest(unittest.TestCase):
     def test_gives_one_slot_on_a_small_machine(self):
         self.assertEqual(bounded_run.slot_count(2048, 2048, 2048), 1)
 
+    def test_the_slots_fill_each_file_when_one_or_more_files_fit(self):
+        self.assertEqual(bounded_run.slot_count(8064, 256, 2048, slots_per_file=8), 16)
+        self.assertEqual(bounded_run.queue_mib(8064, 256, 2048, slots_per_file=8), 4096)
+
+    def test_a_machine_with_less_than_one_full_file_keeps_its_slots(self):
+        self.assertEqual(bounded_run.slot_count(3900, 256, 2048, slots_per_file=8), 7)
+
     def test_the_queue_holds_its_slots_when_the_reserve_leaves_one_or_more(self):
         self.assertEqual(bounded_run.queue_mib(32768, 2048, 8192), 24576)
 
@@ -2688,6 +2695,10 @@ class FirstMeasurementTest(unittest.TestCase):
     def test_without_a_cap_a_first_measurement_takes_the_whole_queue(self):
         self.assertEqual(self.run_bounded(["--measure"], None), [[8, 16384, None]])
 
+    def test_without_a_cap_a_first_measurement_with_the_default_slots_takes_full_files(self):
+        self.environ.update({"BOUNDED_RUN_SLOT_MIB": "", "BOUNDED_RUN_RESERVE_MIB": "2048", "BOUNDED_RUN_TOTAL_MIB": "8064"})
+        self.assertEqual(self.run_bounded(["--measure"], None), [[16, 4096, None]])
+
     def test_with_a_cap_the_largest_measured_row_takes_the_slots_of_the_default_budget(self):
         self.assertEqual(self.run_bounded(["--measure-rows", "4,2"], "")[0], [2, 4096, 4096])
 
@@ -2750,6 +2761,14 @@ class CheckTest(unittest.TestCase):
             "check budget=6144M slots=24 headroom=1024M starts=yes",
             "check budget=6400M slots=25 headroom=1024M starts=no",
         ])
+
+    def test_no_slot_is_free_beside_an_old_wrapper_that_holds_the_whole_queue(self):
+        self.environ.update({"BOUNDED_RUN_SLOT_MIB": "", "BOUNDED_RUN_RESERVE_MIB": "2048", "BOUNDED_RUN_TOTAL_MIB": "8064"})
+        self.hold("slot-000.lock")
+        self.hold("slot-001.lock")
+        lines = self.check(["256M"])
+        self.assertIn(" free-slots=0 ", lines[0])
+        self.assertTrue(lines[1].endswith(" starts=no"), lines[1])
 
     def test_the_default_slots_give_a_small_machine_a_queue_of_its_memory(self):
         self.environ.update({"BOUNDED_RUN_SLOT_MIB": "", "BOUNDED_RUN_RESERVE_MIB": "", "BOUNDED_RUN_TOTAL_MIB": "1960"})
