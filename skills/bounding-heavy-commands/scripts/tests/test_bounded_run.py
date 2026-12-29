@@ -103,6 +103,10 @@ class SlotCountTest(unittest.TestCase):
         self.assertEqual(bounded_run.queue_mib(1024, 2048, 2048), 1024)
         self.assertEqual(bounded_run.queue_mib(4096, 2048, 4096), 2048)
 
+    def test_slots_that_share_a_file_do_not_make_the_queue_of_a_small_machine_smaller(self):
+        self.assertEqual(bounded_run.queue_mib(1960, 256, 2048, slots_per_file=8), 1960)
+        self.assertEqual(bounded_run.queue_mib(4096, 256, 4096, slots_per_file=8), 2048)
+
     def test_default_reserve_is_a_quarter_with_a_minimum(self):
         self.assertEqual(bounded_run.default_reserve_mib(32768), 8192)
         self.assertEqual(bounded_run.default_reserve_mib(4096), 2048)
@@ -699,6 +703,32 @@ class SharedSlotFileTest(unittest.TestCase):
         self.assertIsNotNone(self.take_old(1))
         large.release()
         self.assertIsNotNone(self.take_old(2))
+
+    def test_a_try_that_cannot_succeed_keeps_few_files_open(self):
+        # Seven slots are free in each file, so one descriptor for each free slot would be 448.
+        count = 512
+        fillers = []
+        for _ in range(64):
+            self.assertIsNotNone(self.take(1, count=count))
+            fillers.append(self.take(7, count=count))
+        for filler in fillers:
+            filler.release()
+        opened, most_open = set(), []
+        real_open, real_close = os.open, os.close
+
+        def count_open(*arguments, **keywords):
+            descriptor = real_open(*arguments, **keywords)
+            opened.add(descriptor)
+            most_open.append(len(opened))
+            return descriptor
+
+        def count_close(descriptor):
+            opened.discard(descriptor)
+            real_close(descriptor)
+
+        with mock.patch.object(os, "open", count_open), mock.patch.object(os, "close", count_close):
+            self.assertIsNone(self.take(count, count=count))
+        self.assertLessEqual(max(most_open), 10)
 
     def test_a_lock_error_leaves_no_slot_held(self):
         blocked = os.path.join(self.base.name, "slot-001-0.lock")
@@ -2617,6 +2647,14 @@ class FirstMeasurementTest(unittest.TestCase):
     def test_with_a_cap_a_first_measurement_takes_the_slots_of_the_default_budget(self):
         self.assertEqual(self.run_bounded(["--measure"], ""), [[2, 4096, 4096]])
 
+    def test_the_default_slots_keep_a_default_budget_of_2_gib_on_a_small_machine(self):
+        self.environ.update({"BOUNDED_RUN_SLOT_MIB": "", "BOUNDED_RUN_TOTAL_MIB": "4096"})
+        self.assertEqual(self.run_bounded([], ""), [[8, 2048, 2048]])
+
+    def test_the_default_slots_give_a_budget_the_memory_of_a_machine_smaller_than_the_reserve(self):
+        self.environ.update({"BOUNDED_RUN_SLOT_MIB": "", "BOUNDED_RUN_RESERVE_MIB": "", "BOUNDED_RUN_TOTAL_MIB": "1960"})
+        self.assertEqual(self.run_bounded(["--memory", "1G"], ""), [[1, 1024, 1024]])
+
     def test_without_a_cap_a_first_measurement_takes_the_whole_queue(self):
         self.assertEqual(self.run_bounded(["--measure"], None), [[8, 16384, None]])
 
@@ -2682,6 +2720,12 @@ class CheckTest(unittest.TestCase):
             "check budget=6144M slots=24 headroom=1024M starts=yes",
             "check budget=6400M slots=25 headroom=1024M starts=no",
         ])
+
+    def test_the_default_slots_give_a_small_machine_a_queue_of_its_memory(self):
+        self.environ.update({"BOUNDED_RUN_SLOT_MIB": "", "BOUNDED_RUN_RESERVE_MIB": "", "BOUNDED_RUN_TOTAL_MIB": "1960"})
+        lines = self.check(["1G"])
+        self.assertTrue(lines[0].endswith(" fits=1792M"), lines[0])
+        self.assertEqual(lines[1], "check budget=1024M slots=1 headroom=936M starts=yes")
 
     def test_the_largest_budget_that_fits_now(self):
         self.assertTrue(self.check(available=4000)[0].endswith(" fits=2816M"))

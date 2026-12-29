@@ -310,22 +310,22 @@ def slot_count(total_mib: int, slot_mib: int, reserve_mib: int) -> int:
     return max(1, (total_mib - reserve_mib) // slot_mib)
 
 
-def queue_mib(total_mib: int, slot_mib: int, reserve_mib: int) -> int:
+def queue_mib(total_mib: int, slot_mib: int, reserve_mib: int, slots_per_file: int = 1) -> int:
     """Returns the most memory that the commands of the queue hold together."""
     after_reserve = total_mib - reserve_mib
     if after_reserve >= slot_mib:
         return slot_count(total_mib, slot_mib, reserve_mib) * slot_mib
     if after_reserve > 0:
         return after_reserve
-    return max(1, min(total_mib, slot_mib))
+    return max(1, min(total_mib, slot_mib * slots_per_file))
 
 
 def slots_needed(budget_mib: int, slot_mib: int, count: int) -> int:
     return min(count, max(1, -(-budget_mib // slot_mib)))
 
 
-def default_budget_mib(total_mib: int, slot_mib: int) -> int:
-    return max(1, min(total_mib, max(1, math.ceil(total_mib / 4 / slot_mib)) * slot_mib))
+def default_budget_mib(total_mib: int, step_mib: int) -> int:
+    return max(1, min(total_mib, max(1, math.ceil(total_mib / 4 / step_mib)) * step_mib))
 
 
 class Settings:
@@ -468,10 +468,7 @@ def _refresh(descriptor: int) -> None:
 
 
 def _lock(path: str, wait: bool, shared: bool = False) -> Optional[int]:
-    """Locks the file that the path names now. Returns None when wait is false and the lock is held.
-
-    Many holders can have a shared lock on one file at a time, but not together with a lock that is not shared.
-    """
+    """Locks the file that the path names now. Returns None when wait is false and the lock is held."""
     kind = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
     while True:
         descriptor = _open_lock_file(path)
@@ -640,6 +637,17 @@ def _slot_files(count: int, slots_per_file: int) -> List[int]:
     return [min(slots_per_file, count - first) for first in range(0, count, slots_per_file)]
 
 
+def _count_free(directory: str, count: int, slots_per_file: int) -> int:
+    """Returns the number of free slots. The caller holds the turn lock."""
+    free = 0
+    for file_index, slots in enumerate(_slot_files(count, slots_per_file)):
+        descriptors, taken = _take_slots(directory, file_index, slots, slots, slots_per_file)
+        for descriptor in descriptors:
+            os.close(descriptor)
+        free += taken
+    return free
+
+
 def try_reserve(
     directory: str, count: int, needed: int, exclusive_files: Sequence[str], slots_per_file: int = 1,
 ) -> Optional[Reservation]:
@@ -653,6 +661,9 @@ def try_reserve(
             if descriptor is None:
                 return None
             held.append(descriptor)
+        # A try that fails only after it took many single slots can pass the limit of open files.
+        if _count_free(directory, count, slots_per_file) < needed:
+            return None
         missing = needed
         for file_index, slots in enumerate(_slot_files(count, slots_per_file)):
             if missing == 0:
@@ -686,13 +697,7 @@ def _free_slots(directory: str, count: int, wait: bool = True, slots_per_file: i
     if turn is None:
         return None
     try:
-        free = 0
-        for file_index, slots in enumerate(_slot_files(count, slots_per_file)):
-            descriptors, taken = _take_slots(directory, file_index, slots, slots, slots_per_file)
-            for descriptor in descriptors:
-                os.close(descriptor)
-            free += taken
-        return free
+        return _count_free(directory, count, slots_per_file)
     finally:
         os.close(turn)
 
@@ -1598,7 +1603,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
     if options.memory is not None:
         budget = parse_size_mib(options.memory)
     else:
-        budget = default_budget_mib(settings.total_mib, settings.slot_mib)
+        budget = default_budget_mib(settings.total_mib, settings.slot_mib * settings.slots_per_file)
     command = list(options.command)
     if shutil.which(command[0], path=environ.get("PATH")) is None:
         raise WrapperError("cannot start '%s': the command does not exist" % command[0])
@@ -1607,7 +1612,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
     needed = slots_needed(budget, settings.slot_mib, count)
     if settings.reserve_mib >= settings.total_mib:
         log("WARNING: the reserve of %d MiB leaves no memory of the %d MiB of the machine; the queue does not keep the reserve" % (settings.reserve_mib, settings.total_mib))
-    most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib)
+    most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     if budget > most:
         log("WARNING: the budget of %d MiB is more than the %d MiB of the queue; the budget is %d MiB" % (budget, most, most))
         budget = most
@@ -1789,7 +1794,7 @@ def check(
     """
     settings = Settings(environ)
     count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib)
-    most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib)
+    most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     uid = os.getuid()
     directory = lock_directory(environ, uid)
     ensure_lock_directory(directory, uid)
