@@ -227,7 +227,8 @@ class CgroupLimitTest(unittest.TestCase):
 class SettingsTest(unittest.TestCase):
     def test_defaults(self):
         settings = bounded_run.Settings({}, read_total=lambda: 16384)
-        self.assertEqual(settings.slot_mib, 2048)
+        self.assertEqual(settings.slot_mib, 256)
+        self.assertEqual(settings.slots_per_file, 8)
         self.assertEqual(settings.total_mib, 16384)
         self.assertEqual(settings.reserve_mib, 4096)
         self.assertEqual(settings.poll_seconds, 2.0)
@@ -247,6 +248,15 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual((settings.slot_mib, settings.total_mib, settings.reserve_mib), (1024, 4096, 1024))
         self.assertEqual((settings.poll_seconds, settings.memory_wait_seconds), (0.05, 0.0))
         self.assertTrue(settings.no_cap)
+
+    def test_a_set_slot_size_gives_each_slot_its_own_file(self):
+        for size in ("256", "1024", "2048"):
+            with self.subTest(size=size):
+                self.assertEqual(bounded_run.Settings({"BOUNDED_RUN_SLOT_MIB": size}, read_total=lambda: 1).slots_per_file, 1)
+
+    def test_an_empty_slot_size_is_the_default(self):
+        settings = bounded_run.Settings({"BOUNDED_RUN_SLOT_MIB": ""}, read_total=lambda: 1)
+        self.assertEqual((settings.slot_mib, settings.slots_per_file), (256, 8))
 
     def test_a_set_total_reads_nothing_of_the_machine(self):
         with mock.patch("builtins.open", side_effect=AssertionError("open")), \
@@ -590,6 +600,126 @@ class ReserveTest(unittest.TestCase):
         reservation = bounded_run.reserve(self.directory, 2, 1, ["exclusive-abc-port.lock"], 0.2, sleep=sleep)
         self.addCleanup(reservation.release)
         self.assertEqual(free_during_wait, [True, True])
+
+
+class SharedSlotFileTest(unittest.TestCase):
+    """Reserves slots of which eight share one slot file.
+
+    A reservation with one slot for each file locks its files as a wrapper of version 0.12.0 or older does.
+    """
+
+    COUNT = 24
+    OLD_COUNT = 3
+
+    def setUp(self):
+        self.base = tempfile.TemporaryDirectory()
+        self.addCleanup(self.base.cleanup)
+
+    def take(self, needed, count=COUNT):
+        reservation = bounded_run.try_reserve(self.base.name, count, needed, [], slots_per_file=8)
+        if reservation is not None:
+            self.addCleanup(reservation.release)
+        return reservation
+
+    def take_old(self, needed):
+        reservation = bounded_run.try_reserve(self.base.name, self.OLD_COUNT, needed, [])
+        if reservation is not None:
+            self.addCleanup(reservation.release)
+        return reservation
+
+    def free(self, count=COUNT):
+        return bounded_run._free_slots(self.base.name, count, slots_per_file=8)
+
+    def test_small_commands_together_take_only_the_slots_that_they_need(self):
+        for taken in range(1, 11):
+            self.assertIsNotNone(self.take(1))
+            self.assertEqual(self.free(), self.COUNT - taken)
+
+    def test_every_slot_can_be_taken_and_no_more(self):
+        for _ in range(self.COUNT):
+            self.assertIsNotNone(self.take(1))
+        self.assertEqual(self.free(), 0)
+        self.assertIsNone(self.take(1))
+
+    def test_a_command_takes_free_slots_from_files_that_others_use_in_part(self):
+        first = self.take(3)
+        self.assertIsNotNone(self.take(10))
+        self.assertEqual(self.free(), 11)
+        self.assertIsNone(self.take(12))
+        self.assertIsNotNone(self.take(11))
+        self.assertEqual(self.free(), 0)
+        first.release()
+        self.assertEqual(self.free(), 3)
+
+    def test_a_failed_try_holds_no_slot(self):
+        self.take(5)
+        self.assertIsNone(self.take(20))
+        self.assertEqual(self.free(), 19)
+        self.assertIsNotNone(self.take_old(2))
+
+    def test_a_count_that_does_not_fill_the_last_file_gives_every_slot(self):
+        self.assertEqual(self.free(count=11), 11)
+        self.assertIsNone(self.take(12, count=11))
+        whole = self.take(11, count=11)
+        self.assertEqual(self.free(count=11), 0)
+        whole.release()
+        for _ in range(11):
+            self.assertIsNotNone(self.take(1, count=11))
+        self.assertIsNone(self.take(1, count=11))
+
+    def test_a_large_reservation_opens_no_file_for_each_slot(self):
+        # A process on macOS can open 256 files by default.
+        self.assertEqual(len(self.take(1024, count=1024).descriptors), 128)
+
+    def test_the_slots_of_an_old_wrapper_count_at_their_full_size(self):
+        old = self.take_old(2)
+        self.assertEqual(self.free(), 8)
+        self.assertIsNone(self.take(9))
+        self.assertIsNotNone(self.take(8))
+        old.release()
+        self.assertEqual(self.free(), 16)
+
+    def test_an_old_wrapper_takes_no_slot_file_that_a_small_command_uses(self):
+        small = self.take(1)
+        self.assertIsNone(self.take_old(3))
+        self.assertEqual(bounded_run._free_slots(self.base.name, self.OLD_COUNT), 2)
+        small.release()
+        self.assertIsNotNone(self.take_old(3))
+
+    def test_a_wrapper_with_one_slot_for_each_file_takes_no_file_that_is_free_in_part(self):
+        first = self.take(1)
+        self.take(1)
+        first.release()
+        self.assertIsNone(self.take_old(3))
+        self.assertEqual(bounded_run._free_slots(self.base.name, self.OLD_COUNT), 2)
+
+    def test_an_old_wrapper_takes_no_slot_file_that_a_large_command_holds(self):
+        large = self.take(16)
+        self.assertIsNone(self.take_old(2))
+        self.assertIsNotNone(self.take_old(1))
+        large.release()
+        self.assertIsNotNone(self.take_old(2))
+
+    def test_a_lock_error_leaves_no_slot_held(self):
+        blocked = os.path.join(self.base.name, "slot-001-0.lock")
+        os.mkdir(blocked)
+        with self.assertRaises(bounded_run.WrapperError):
+            self.take(9)
+        os.rmdir(blocked)
+        self.assertEqual(self.free(), self.COUNT)
+
+    def test_reserve_waits_for_an_old_wrapper(self):
+        old = self.take_old(3)
+        sleeps = []
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            old.release()
+
+        with mock.patch.object(bounded_run, "log"):
+            reservation = bounded_run.reserve(self.base.name, self.COUNT, 1, [], 0.2, slots_per_file=8, sleep=sleep)
+        self.addCleanup(reservation.release)
+        self.assertEqual(len(sleeps), 1)
 
 
 class LockFileTest(unittest.TestCase):
@@ -2468,7 +2598,7 @@ class FirstMeasurementTest(unittest.TestCase):
         """Returns, for each run, the slots it reserved, the budget its command got, and the MemoryMax of its cap or None."""
         runs = []
 
-        def fake_reserve(directory, count, needed, exclusive_files, poll_seconds):
+        def fake_reserve(directory, count, needed, exclusive_files, poll_seconds, slots_per_file):
             runs.append([needed])
             return bounded_run.Reservation([])
 
@@ -2540,6 +2670,17 @@ class CheckTest(unittest.TestCase):
     def test_reports_the_slots_the_memory_and_the_line(self):
         self.assertEqual(self.check(), [
             "check slots=4 slot=2048M free-slots=4 free=16384M unused=- cpus=16 cpus-used=- cpus-headroom=2 cpus-free=- line=free fits=8192M",
+        ])
+
+    def test_the_default_slots_count_the_slots_of_an_old_wrapper(self):
+        del self.environ["BOUNDED_RUN_SLOT_MIB"]
+        self.hold("slot-000.lock")
+        lines = self.check(["256M", "6G", "6400M"])
+        self.assertIn("check slots=32 slot=256M free-slots=24 ", lines[0])
+        self.assertEqual(lines[1:], [
+            "check budget=256M slots=1 headroom=1024M starts=yes",
+            "check budget=6144M slots=24 headroom=1024M starts=yes",
+            "check budget=6400M slots=25 headroom=1024M starts=no",
         ])
 
     def test_the_largest_budget_that_fits_now(self):
