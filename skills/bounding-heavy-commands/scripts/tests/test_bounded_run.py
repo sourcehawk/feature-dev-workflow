@@ -2164,6 +2164,27 @@ class BoundedCleanupTest(unittest.TestCase):
         self.assertEqual(waits, [4096])
         self.assertIn("MemoryMax=4096M", commands[0])
 
+    def test_a_run_with_the_default_slots_shares_a_slot_file_and_leaves_the_file_of_an_old_wrapper(self):
+        self.environ["BOUNDED_RUN_SLOT_MIB"] = ""
+        old = bounded_run.try_reserve(self.directory, 2, 1, [])
+        self.addCleanup(old.release)
+        free = []
+
+        def fake_run_command(command, environ, on_start=None):
+            free.append(bounded_run._free_slots(self.directory, 16, slots_per_file=8))
+            free.append(bounded_run._free_slots(self.directory, 2))
+            return 0, 0
+
+        options = bounded_run.Options()
+        options.memory = "256M"
+        options.command = [sys.executable, "-c", "pass"]
+
+        with mock.patch.object(bounded_run, "probe_cap", return_value=""), \
+                mock.patch.object(bounded_run, "run_command", fake_run_command):
+            self.assertEqual(bounded_run.bounded(options, self.environ), 0)
+
+        self.assertEqual(free, [7, 0])
+
     def capped_command(self, cpus):
         commands = []
 
