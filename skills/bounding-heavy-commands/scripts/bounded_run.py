@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Runs a command under a memory reservation that every project of the user shares.
 
-Usage: bounded_run.py [--memory SIZE] [--cpus N] [--exclusive NAME]... [--measure] [--label NAME] -- COMMAND...
-       bounded_run.py --measure-rows N,N,... [--memory SIZE] [--exclusive NAME]... [--label NAME] -- COMMAND...
+Usage: bounded_run.py [--memory SIZE] [--limit SIZE] [--cpus N] [--exclusive NAME]... [--measure] [--label NAME] -- COMMAND...
+       bounded_run.py --measure-rows N,N,... [--memory SIZE] [--limit SIZE] [--exclusive NAME]... [--label NAME] -- COMMAND...
        bounded_run.py --check [--memory SIZE]...
+
+--memory is the budget: the memory that the command holds in the queue. The
+command can use more for a time. --limit is the hard cap: where it is
+available, the kernel stops the command when it needs more. A run without
+--memory has a budget of 2048M. A run without --limit has a limit of twice
+its budget. Neither is ever more than the memory of the queue.
 
 The exit code is the exit code of the command. Exit code 125 means that this
 script failed before the command gave a result. Exit code 75 with the line
@@ -19,6 +25,18 @@ free is the free memory less the unused budgets of the running commands.
 fits is the largest budget whose memory, with its own headroom, is free now,
 or 0M. It does not count slots or the line.
 
+When the kernel stopped a process of the command, the script prints one of
+these lines. The exit code can be any code, because the command can hide the
+stop of a process that it started:
+
+  bounded-run: over-limit budget=<n>M limit=<n>M next-budget=<n>M|- next-limit=<n>M|-
+  bounded-run: machine-full budget=<n>M limit=<n>M
+
+over-limit means that the command needed more than its limit. The next sizes
+are the --memory and the --limit for the next run, or '-' when the limit was
+already the memory of the queue. machine-full means that the machine had no
+memory left while the command was below its limit.
+
 A stop signal to this script (SIGHUP, SIGINT, SIGQUIT, or SIGTERM) stops the
 command, and then this script ends by the same signal. So a Ctrl-C at the
 terminal, which reaches the shell too, stops a line of joined commands; a
@@ -29,19 +47,26 @@ A run without --cpus gets half of the processors of the machine, rounded
 down and at least 1. The command reads its processors in BOUNDED_RUN_CPUS,
 and the hard cap, where it is available, holds the command to them.
 
-A measurement prints one row line on the error stream, in a fixed form:
+The command reads its limit in BOUNDED_RUN_MEMORY_MIB.
 
-  bounded-run: row label=NAME cpus=N budget=<n>M peak=<n>M held=<n>M|- exact=yes|no exit=CODE
+Each run prints the budget and the limit that fit what it used. A measurement
+also prints one row line on the error stream, in a fixed form:
 
-budget is the suggested budget. held is the sampled peak of the memory that
-the kernel cannot take back at once under the hard cap, or '-' without it.
+  bounded-run: row label=NAME cpus=N budget=<n>M limit=<n>M average=<n>M|- peak=<n>M held=<n>M|- exact=yes|no exit=CODE
+
+budget and limit are the suggested ones. The budget follows the average, and
+the limit follows the peak. held is the sampled peak of the memory that the
+kernel cannot take back at once under the hard cap, or '-' without it.
+average is the average of the samples of that memory, or of all memory of
+the command without the hard cap.
 A '-' in place of the label or of cpus stands for an option that the call did
 not give. --measure-rows measures the command at each processor limit of the
-list, the largest first. The largest runs with --memory. Without it, the
-largest runs with the default budget where the hard cap is available, and
-alone in the queue where it is not. Each smaller one runs with the suggested
-budget of the one before it, or with the budget of the one before it when that
-run did not exit 0. A row that stops with the no-memory line ends the list
+list, the largest first. The largest runs with --memory and --limit. Without
+--memory, the largest runs with the default budget where the hard cap is
+available, and alone in the queue where it is not. A row that its limit
+stopped runs again with the next sizes. Each smaller one runs with the
+suggested sizes of the one before it, or with the sizes of the one before it
+when that run did not exit 0. A row that stops with the no-memory line ends the list
 with exit code 75. Otherwise the exit code is the first exit code that is not
 0.
 
@@ -52,11 +77,13 @@ for each bounded command that waits for memory, and one line for each
 --memory, in the order given:
 
   bounded-run: check slots=N slot=<n>M free-slots=N|- free=<n>M|- unused=<n>M|- cpus=N cpus-used=N|- cpus-headroom=N cpus-free=N|- line=free|busy fits=<n>M|-
-  bounded-run: check held unit=NAME budget=<n>M|- used=<n>M|- cpus=N|- age=Ns|- dir=PATH|- command=TEXT|-
+  bounded-run: check held unit=NAME budget=<n>M|- limit=<n>M|- used=<n>M|- cpus=N|- age=Ns|- dir=PATH|- command=TEXT|-
   bounded-run: check waiting unit=NAME for=memory budget=<n>M slots=N age=Ns dir=PATH|- command=TEXT|-
   bounded-run: check budget=<n>M slots=N headroom=<n>M starts=yes|no
 
-A '-' stands for a value that the check cannot read or count here. cpus is
+A '-' stands for a value that the check cannot read or count here. used is
+the memory that the kernel cannot take back at once. unused is the part of
+their budgets that the running commands do not use now. cpus is
 the processors of the machine. cpus-used is the sum of the processors that
 the running bounded commands may use, and the cpus of a held line is the
 part of one command. cpus-headroom is the processors kept for the programs
@@ -109,7 +136,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 try:
     import ctypes
@@ -120,12 +147,14 @@ PREFIX = "bounded-run"
 EXIT_WRAPPER = 125
 EXIT_NO_MEMORY = 75
 ACTIVE_VARIABLE = "BOUNDED_RUN_ACTIVE"
-VALUE_OPTIONS = ("--memory", "--cpus", "--exclusive", "--measure-rows", "--label")
+VALUE_OPTIONS = ("--memory", "--limit", "--cpus", "--exclusive", "--measure-rows", "--label")
 SLOT_MIB = 256
 # Wrappers of version 0.12.0 and older can run now too. They lock one slot file for each 2048 MiB.
 SLOT_FILE_MIB = 2048
 MINIMUM_RESERVE_MIB = 2048
 MINIMUM_HEADROOM_MIB = 1024
+DEFAULT_BUDGET_MIB = 2048
+LIMIT_FACTOR = 2
 POLL_SECONDS = 2.0
 LINE_SECONDS = 300.0
 MEMORY_WAIT_SECONDS = 300.0
@@ -137,9 +166,11 @@ CACHE_FLOOR_DIVISOR = 4
 BUDGET_STEP_MIB = 256
 HELD_COMMAND_CHARACTERS = 200
 PR_SET_PDEATHSIG = 1
+# The largest score there is: when the machine has no memory left, the kernel stops the process with the highest score first.
+OOM_SCORE = 1000
 USAGE = (
-    "usage: bounded_run.py [--memory SIZE] [--cpus N] [--exclusive NAME]... [--measure] [--label NAME] -- COMMAND...\n"
-    "       bounded_run.py --measure-rows N,N,... [--memory SIZE] [--exclusive NAME]... [--label NAME] -- COMMAND...\n"
+    "usage: bounded_run.py [--memory SIZE] [--limit SIZE] [--cpus N] [--exclusive NAME]... [--measure] [--label NAME] -- COMMAND...\n"
+    "       bounded_run.py --measure-rows N,N,... [--memory SIZE] [--limit SIZE] [--exclusive NAME]... [--label NAME] -- COMMAND...\n"
     "       bounded_run.py --check [--memory SIZE]..."
 )
 # The exit codes of a run that a stop signal to the wrapper ended: 128 plus SIGHUP, SIGINT, SIGQUIT, or SIGTERM.
@@ -326,8 +357,8 @@ def slots_needed(budget_mib: int, slot_mib: int, count: int) -> int:
     return min(count, max(1, -(-budget_mib // slot_mib)))
 
 
-def default_budget_mib(total_mib: int, step_mib: int) -> int:
-    return max(1, min(total_mib, max(1, math.ceil(total_mib / 4 / step_mib)) * step_mib))
+def default_budget_mib(queue_mib: int) -> int:
+    return min(DEFAULT_BUDGET_MIB, queue_mib)
 
 
 class Settings:
@@ -433,8 +464,17 @@ def exclusive_file_name(repository: str, name: str) -> str:
 
 
 def run_file_name(unit: str) -> str:
-    """Returns the name of the file that a bounded command holds locked while it runs."""
+    """Returns the name of the file that a bounded command holds locked while it runs. The file holds its budget in MiB."""
     return "run-%s.lock" % unit
+
+
+def running_budget_mib(directory: str, unit: str) -> Optional[int]:
+    """Returns the budget of a running bounded command, or None when its run file does not give one.
+
+    A command of an older wrapper gives none.
+    """
+    text = (_read_text(os.path.join(directory, run_file_name(unit))) or "").strip()
+    return int(text) if text.isdigit() else None
 
 
 class Reservation:
@@ -908,10 +948,10 @@ def cpu_headroom(machine: int) -> int:
     return -(-machine // 10)
 
 
-def cap_prefix(budget_mib: int, cpus: Optional[int], unit: str, oom_policy: bool = True) -> List[str]:
+def cap_prefix(limit_mib: int, cpus: Optional[int], unit: str, oom_policy: bool = True) -> List[str]:
     prefix = [
         "systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit", unit,
-        "-p", "MemoryMax=%dM" % budget_mib,
+        "-p", "MemoryMax=%dM" % limit_mib,
         "-p", "MemorySwapMax=0",
     ]
     if oom_policy:
@@ -940,15 +980,15 @@ def probe_cap(
 
 
 def choose_cap_prefix(
-    budget_mib: int, cpus: Optional[int], unit: str,
+    limit_mib: int, cpus: Optional[int], unit: str,
     probe: Callable[[Sequence[str]], Optional[str]],
 ) -> Optional[Tuple[List[str], str]]:
     """Returns the prefix of the hard cap for the unit and the output of its probe, or None when no cap is usable here."""
     # A scope unit accepts OOMPolicy= from systemd 253; an older systemd rejects the whole prefix.
     for oom_policy in (True, False):
-        found = probe(cap_prefix(budget_mib, cpus, unit + "-probe", oom_policy))
+        found = probe(cap_prefix(limit_mib, cpus, unit + "-probe", oom_policy))
         if found is not None:
-            return cap_prefix(budget_mib, cpus, unit, oom_policy), found
+            return cap_prefix(limit_mib, cpus, unit, oom_policy), found
     return None
 
 
@@ -997,25 +1037,36 @@ def _listed_scopes(parent: str, skip: Sequence[str]) -> Optional[List[str]]:
     )
 
 
-def unused_budget_mib(parent: str, skip: Sequence[str]) -> int:
+def _scope_memory(parent: str, name: str, runs: str) -> Tuple[Optional[int], Optional[int], Optional[int]]:
+    """Returns the budget, the limit, and the used memory of the scope called name, in MiB. A value that cannot be read is None.
+
+    runs is the directory of the run files. A command that gives no budget there holds its limit in the queue.
+    """
+    directory = os.path.join(parent, name)
+
+    def read(file_name: str) -> Optional[int]:
+        text = (_read_text(os.path.join(directory, file_name)) or "").strip()
+        return int(text) // (1024 * 1024) if text.isdigit() else None
+
+    limit = read("memory.max")
+    budget = running_budget_mib(runs, name[:-len(".scope")])
+    # The free memory of the machine counts file cache as free, so cache is not used memory here either.
+    used = cgroup_held_mib(directory)
+    return limit if budget is None else budget, limit, read("memory.current") if used is None else used
+
+
+def unused_budget_mib(parent: str, skip: Sequence[str], runs: str) -> int:
     """Returns the part of their budgets that the bounded commands whose scopes are in parent do not use yet.
 
-    Probe scopes, the scopes named in skip, and scopes with no memory limit add nothing.
+    runs is the directory of the run files. Probe scopes, the scopes named in skip, and scopes with no memory limit add nothing.
     """
     unused = 0
     for name in _bounded_scopes(parent, skip):
-        try:
-            with open(os.path.join(parent, name, "memory.max")) as handle:
-                limit = handle.read().strip()
-            with open(os.path.join(parent, name, "memory.current")) as handle:
-                current = int(handle.read().strip())
-            if limit == "max":
-                continue
-            unused += max(0, int(limit) - current)
-        except (OSError, ValueError):
-            # A scope ends between the listing and the read.
-            continue
-    return unused // (1024 * 1024)
+        budget, limit, used = _scope_memory(parent, name, runs)
+        # A scope ends between the listing and the read.
+        if budget is not None and limit is not None and used is not None:
+            unused += max(0, budget - used)
+    return unused
 
 
 def _scope_cpus(directory: str, machine: int) -> Optional[int]:
@@ -1117,25 +1168,24 @@ def _held_command(pid: int, proc_root: str) -> Optional[str]:
 
 
 def held_commands(
-    parent: str, skip: Sequence[str], proc_root: str = "/proc", ticks: Optional[int] = None, machine: Optional[int] = None,
+    parent: str, skip: Sequence[str], runs: str, proc_root: str = "/proc", ticks: Optional[int] = None, machine: Optional[int] = None,
 ) -> List[str]:
     """Returns one text for each running bounded command whose scope is in parent, as the fields of a check line.
 
-    A field that cannot be read is '-'. Probe scopes and the scopes named in skip give no text.
+    runs is the directory of the run files. A field that cannot be read is '-'. Probe scopes and the scopes named in skip give no text.
     """
     if ticks is None:
         ticks = os.sysconf("SC_CLK_TCK")
     if machine is None:
         machine = machine_cpus()
 
-    def mib(text: Optional[str]) -> str:
-        return "%dM" % (int(text) // (1024 * 1024)) if text is not None and text.strip().isdigit() else "-"
+    def mib(value: Optional[int]) -> str:
+        return "-" if value is None else "%dM" % value
 
     held = []
     for name in _bounded_scopes(parent, skip):
         directory = os.path.join(parent, name)
-        limit = _read_text(os.path.join(directory, "memory.max"))
-        current = _read_text(os.path.join(directory, "memory.current"))
+        budget, limit, used = _scope_memory(parent, name, runs)
         cpus = _scope_cpus(directory, machine)
         pids = [int(line) for line in (_read_text(os.path.join(directory, "cgroup.procs")) or "").split() if line.isdigit()]
         if not os.path.isdir(directory):
@@ -1151,8 +1201,8 @@ def held_commands(
         if working is not None:
             working = _one_line(working)
         command = _held_command(pid, proc_root) if pid is not None else None
-        held.append("unit=%s budget=%s used=%s cpus=%s age=%s dir=%s command=%s" % (
-            name[:-len(".scope")], mib(limit), mib(current), "-" if cpus is None else cpus, "-" if age is None else "%ds" % age,
+        held.append("unit=%s budget=%s limit=%s used=%s cpus=%s age=%s dir=%s command=%s" % (
+            name[:-len(".scope")], mib(budget), mib(limit), mib(used), "-" if cpus is None else cpus, "-" if age is None else "%ds" % age,
             working or "-", command or "-"))
     return held
 
@@ -1206,6 +1256,20 @@ def cgroup_held_mib(directory: str) -> Optional[int]:
     return math.ceil(sum(found) / (1024 * 1024)) if found else None
 
 
+def cgroup_stop_reason(directory: str) -> Optional[str]:
+    """Returns why the kernel stopped a process of the cgroup: "limit" when the cgroup needed more than its limit,
+    "machine" when the machine had no memory left. Returns None when the kernel stopped none, or when it cannot be read."""
+    events = {}
+    for line in (_read_text(os.path.join(directory, "memory.events")) or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit():
+            events[parts[0]] = int(parts[1])
+    if not events.get("oom_kill"):
+        return None
+    # The kernel counts oom only for a cgroup at its own limit, and oom_kill for each kind of stop.
+    return "limit" if events.get("oom") else "machine"
+
+
 def parse_group_rss_mib(text: str, group: int) -> Optional[int]:
     total = 0
     found = False
@@ -1238,34 +1302,41 @@ def _with_margin(mib: int, approximate: bool) -> int:
     return max(1, math.ceil(mib * (1 + margin) / BUDGET_STEP_MIB)) * BUDGET_STEP_MIB
 
 
-def suggested_budget_mib(peak_mib: int, approximate: bool, held_mib: Optional[int] = None) -> int:
-    """Returns the suggested budget in MiB for a command with the peak. An approximate peak gets the larger margin.
+def suggested_budget_mib(average_mib: Optional[int], peak_mib: int) -> int:
+    """Returns the budget in MiB for a command with the average, or with the peak when the average is not known."""
+    return _with_margin(peak_mib if average_mib is None else average_mib, False)
 
-    held_mib is the sampled peak of the memory that the kernel cannot take back at once. With it, the budget
-    covers that memory and a quarter of the peak, and it is never more than the budget from the peak alone.
+
+def suggested_limit_mib(budget_mib: int, peak_mib: int, approximate: bool, held_mib: Optional[int] = None) -> int:
+    """Returns the limit in MiB for a command with the budget and the peak. An approximate peak gets the larger margin.
+
+    held_mib is the sampled peak of the memory that the kernel cannot take back at once. With it, the part of the limit
+    that comes from the peak covers that memory and a quarter of the peak. The limit is at least LIMIT_FACTOR times the budget.
     """
-    from_peak = _with_margin(peak_mib, approximate)
-    if held_mib is None:
-        return from_peak
-    # A command that reads the same files again and again slows down when the cap leaves no room for their cache.
-    cache_floor = _with_margin(math.ceil(peak_mib / CACHE_FLOOR_DIVISOR), approximate)
-    return min(from_peak, max(_with_margin(held_mib, True), cache_floor))
+    needed = _with_margin(peak_mib, approximate)
+    if held_mib is not None:
+        # A command that reads the same files again and again slows down when the cap leaves no room for their cache.
+        cache_floor = _with_margin(math.ceil(peak_mib / CACHE_FLOOR_DIVISOR), approximate)
+        needed = min(needed, max(_with_margin(held_mib, True), cache_floor))
+    return max(needed, LIMIT_FACTOR * budget_mib)
 
 
-def _larger(current: Optional[int], read: Callable[[], Optional[int]]) -> Optional[int]:
+def _read_or_none(read: Callable[[], Optional[int]]) -> Optional[int]:
     try:
-        value = read()
+        return read()
     except Exception:
-        value = None
-    if value is not None and (current is None or value > current):
-        return value
-    return current
+        return None
+
+
+def _larger(current: Optional[int], value: Optional[int]) -> Optional[int]:
+    return current if value is None or (current is not None and current >= value) else value
 
 
 class PeakTracker(threading.Thread):
     """Keeps the largest sample of read_sample in peak, and of read_held in held, until finish.
 
-    held stays None without read_held or when read_held gives no value.
+    held stays None without read_held or when read_held gives no value. average is the average of the samples of
+    read_held, or of read_sample without read_held, and None when no sample gave a value.
     """
 
     def __init__(
@@ -1278,7 +1349,13 @@ class PeakTracker(threading.Thread):
         self.interval = interval
         self.peak: Optional[int] = None
         self.held: Optional[int] = None
+        self.total = 0
+        self.count = 0
         self.done = threading.Event()
+
+    @property
+    def average(self) -> Optional[int]:
+        return math.ceil(self.total / self.count) if self.count else None
 
     def run(self) -> None:
         while True:
@@ -1287,9 +1364,14 @@ class PeakTracker(threading.Thread):
                 return
 
     def sample(self) -> None:
-        self.peak = _larger(self.peak, self.read_sample)
+        value = _read_or_none(self.read_sample)
+        self.peak = _larger(self.peak, value)
         if self.read_held is not None:
-            self.held = _larger(self.held, self.read_held)
+            value = _read_or_none(self.read_held)
+            self.held = _larger(self.held, value)
+        if value is not None:
+            self.total += value
+            self.count += 1
 
     def finish(self) -> Optional[int]:
         self.done.set()
@@ -1394,13 +1476,25 @@ def run_command(
     return process.returncode, usage.ru_maxrss
 
 
+def stop_first_when_machine_is_full() -> None:
+    """Makes the kernel stop this process before other programs when the machine has no memory left.
+
+    The processes that this one starts get the same score. Does nothing where the score cannot be set.
+    """
+    try:
+        with open("/proc/self/oom_score_adj", "w") as handle:
+            handle.write("%d" % OOM_SCORE)
+    except OSError:
+        pass
+
+
 def inside_cap(
-    peak_file: str, unit: str, command: Sequence[str],
+    report_file: str, unit: str, command: Sequence[str],
     proc_root: str = "/proc", cgroup_root: str = "/sys/fs/cgroup",
 ) -> int:
-    """Runs the command as a child in the cgroup of the cap, then writes the peak of that cgroup.
+    """Runs the command as a child in the cgroup of the cap, then writes the report that read_cap_report reads.
 
-    The cgroup exists for as long as this process is in it. Thus the peak is readable after the
+    The cgroup exists for as long as this process is in it. Thus its values are readable after the
     command stops, which is not possible from outside the cgroup.
     """
     early: List[int] = []
@@ -1411,10 +1505,18 @@ def inside_cap(
         if not started:
             early.append(signum)
 
+    set_death_signal = parent_death_signal()
+
+    def prepare() -> None:
+        # Only the command gets the score: at the limit the kernel must not stop this process, which writes the report.
+        stop_first_when_machine_is_full()
+        if set_death_signal is not None:
+            set_death_signal()
+
     previous = {signum: signal.signal(signum, keep_running) for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)}
     try:
         try:
-            process = subprocess.Popen(list(command), preexec_fn=parent_death_signal())
+            process = subprocess.Popen(list(command), preexec_fn=prepare)
         except OSError as error:
             log("cannot start '%s': %s" % (command[0], error))
             return EXIT_WRAPPER
@@ -1428,11 +1530,11 @@ def inside_cap(
         process.returncode = exit_code_of(status)
         # After the kernel kills a process of the scope for memory, systemd can stop the scope with SIGTERM.
         directory = cgroup_directory(os.getpid(), unit, proc_root, cgroup_root)
-        peak = cgroup_peak_mib(directory, names=("memory.peak",)) if directory is not None else None
-        if peak is not None:
+        if directory is not None:
+            peak = cgroup_peak_mib(directory, names=("memory.peak",))
             try:
-                with open(peak_file, "w") as handle:
-                    handle.write("%d\n" % peak)
+                with open(report_file, "w") as handle:
+                    handle.write("%s %s\n" % ("-" if peak is None else peak, cgroup_stop_reason(directory) or "-"))
             except OSError:
                 pass
     finally:
@@ -1441,19 +1543,23 @@ def inside_cap(
     return process.returncode
 
 
-def read_peak_file(path: str) -> Optional[int]:
+def read_cap_report(path: str) -> Tuple[Optional[int], Optional[str]]:
+    """Reads and removes the report of inside_cap. Returns the peak in MiB and the reason of cgroup_stop_reason, each or None."""
+    text = _read_text(path)
     try:
-        with open(path) as handle:
-            text = handle.read().strip()
         os.unlink(path)
     except OSError:
-        return None
-    return int(text) if text.isdigit() else None
+        pass
+    fields = (text or "").split()
+    if len(fields) != 2:
+        return None, None
+    return int(fields[0]) if fields[0].isdigit() else None, fields[1] if fields[1] in ("limit", "machine") else None
 
 
 class Options:
     def __init__(self) -> None:
         self.memory: Optional[str] = None
+        self.limit: Optional[str] = None
         self.cpus: Optional[int] = None
         self.exclusive: List[str] = []
         self.measure = False
@@ -1515,6 +1621,8 @@ def parse_arguments(argv: Sequence[str]) -> Options:
         value = flags.pop(0)
         if flag == "--memory":
             options.memory = value
+        elif flag == "--limit":
+            options.limit = value
         elif flag == "--exclusive":
             if value not in options.exclusive:
                 options.exclusive.append(value)
@@ -1555,7 +1663,7 @@ def _raise_stopped(signum: int, frame: object) -> None:
 def bounded(options: Options, environ: Mapping[str, str]) -> int:
     if not options.rows:
         try:
-            return bounded_once(options, environ)[0]
+            return bounded_once(options, environ).code
         except NoMemory:
             return EXIT_NO_MEMORY
     # run_command sets its own handlers while a row runs and puts these back after it.
@@ -1568,28 +1676,33 @@ def bounded(options: Options, environ: Mapping[str, str]) -> int:
 
 
 def _bounded_rows(options: Options, environ: Mapping[str, str]) -> int:
-    memory = options.memory
+    memory, limit = options.memory, options.limit
     result = 0
     measured = 0
     try:
         for cpus in options.rows:
-            row = Options()
-            row.memory, row.cpus, row.exclusive, row.measure, row.label, row.command = (
-                memory, cpus, options.exclusive, True, options.label, options.command)
-            try:
-                code, suggested = bounded_once(row, environ)
-            except NoMemory:
-                log("no memory for the row at --cpus %d; the rows after it are not measured" % cpus)
-                return EXIT_NO_MEMORY
+            while True:
+                row = Options()
+                row.memory, row.limit, row.cpus, row.exclusive, row.measure, row.label, row.command = (
+                    memory, limit, cpus, options.exclusive, True, options.label, options.command)
+                try:
+                    outcome = bounded_once(row, environ)
+                except NoMemory:
+                    log("no memory for the row at --cpus %d; the rows after it are not measured" % cpus)
+                    return EXIT_NO_MEMORY
+                if outcome.next_sizes is None or outcome.code in STOP_CODES:
+                    break
+                memory, limit = ("%dM" % size for size in outcome.next_sizes)
+                log("the limit stopped the row at --cpus %d; measuring it again with --memory %s --limit %s" % (cpus, memory, limit))
             measured += 1
-            if code in STOP_CODES:
+            if outcome.code in STOP_CODES:
                 log("stopped by a signal; the rows after --cpus %d are not measured" % cpus)
-                return result or code
-            if code == 0:
-                memory = "%dM" % suggested
+                return result or outcome.code
+            if outcome.code == 0:
+                memory, limit = "%dM" % outcome.budget_mib, "%dM" % outcome.limit_mib
             else:
-                # A run that stopped early has a peak that is too small to be the budget of a smaller command.
-                result = result or code
+                # A run that stopped early used too little memory to give the sizes of a smaller command.
+                result = result or outcome.code
     except (KeyboardInterrupt, _Stopped) as stop:
         # A signal while a row runs comes back as its exit code. A signal at any other time in the list raises.
         signum = stop.signum if isinstance(stop, _Stopped) else int(signal.SIGINT)
@@ -1599,28 +1712,50 @@ def _bounded_rows(options: Options, environ: Mapping[str, str]) -> int:
     return result
 
 
-def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int]:
-    """Runs the command one time. Returns the exit code and the suggested budget in MiB.
+class Outcome(NamedTuple):
+    """The result of one run: its exit code and the suggested sizes in MiB.
+
+    next_sizes is the budget and the limit for the next run when the limit stopped this one and the queue has more, else None.
+    """
+    code: int
+    budget_mib: int
+    limit_mib: int
+    next_sizes: Optional[Tuple[int, int]]
+
+
+def next_sizes(budget_mib: int, limit_mib: int, queue_mib: int) -> Optional[Tuple[int, int]]:
+    """Returns the budget and the limit for the next run of a command that its limit stopped, or None when the queue has no more."""
+    if limit_mib >= queue_mib:
+        return None
+    return min(2 * budget_mib, queue_mib), min(2 * limit_mib, queue_mib)
+
+
+def bounded_once(options: Options, environ: Mapping[str, str]) -> Outcome:
+    """Runs the command one time.
 
     Raises NoMemory, after the line of the stop, when the budget does not fit and no bounded command runs.
     """
     settings = Settings(environ)
+    count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
+    most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
+    given_limit = parse_size_mib(options.limit) if options.limit is not None else None
     if options.memory is not None:
         budget = parse_size_mib(options.memory)
+        if given_limit is not None and given_limit < budget:
+            raise WrapperError("the --limit of %d MiB is less than the --memory of %d MiB" % (given_limit, budget))
     else:
-        budget = default_budget_mib(settings.total_mib, settings.slot_mib * settings.slots_per_file)
+        budget = default_budget_mib(most if given_limit is None else min(most, given_limit))
     command = list(options.command)
     if shutil.which(command[0], path=environ.get("PATH")) is None:
         raise WrapperError("cannot start '%s': the command does not exist" % command[0])
 
-    count = slot_count(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     needed = slots_needed(budget, settings.slot_mib, count)
     if settings.reserve_mib >= settings.total_mib:
         log("WARNING: the reserve of %d MiB leaves no memory of the %d MiB of the machine; the queue does not keep the reserve" % (settings.reserve_mib, settings.total_mib))
-    most = queue_mib(settings.total_mib, settings.slot_mib, settings.reserve_mib, settings.slots_per_file)
     if budget > most:
         log("WARNING: the budget of %d MiB is more than the %d MiB of the queue; the budget is %d MiB" % (budget, most, most))
         budget = most
+    limit = min(most, LIMIT_FACTOR * budget if given_limit is None else given_limit)
     wait_budget = budget
     uid = os.getuid()
     directory = lock_directory(environ, uid)
@@ -1635,12 +1770,12 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
 
     unit = "%s-%d-%06x" % (PREFIX, os.getpid(), random.randrange(16 ** 6))
     cpus = options.cpus if options.cpus is not None else default_cpus(machine_cpus())
-    choice = None if settings.no_cap else choose_cap_prefix(budget, cpus, unit, probe_cap)
+    choice = None if settings.no_cap else choose_cap_prefix(limit, cpus, unit, probe_cap)
     prefix = choice[0] if choice is not None else None
     capped = prefix is not None
     if options.measure and options.memory is None and not capped:
         # The peak of this command is not known yet, and without the cap only the queue keeps it from the other commands.
-        budget, needed = most, count
+        budget, limit, needed = most, most, count
     # Every scope of the user that systemd-run makes with no slice option goes to the slice of the probe.
     scopes = scope_parent_directory(choice[1]) if choice is not None else None
     # A wrapper that runs inside a bounded scope does its work in the budget of that scope.
@@ -1652,18 +1787,18 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
     def read_outstanding() -> Optional[int]:
         if settings.free_mib is not None or scopes is None:
             return None
-        return unused_budget_mib(scopes, skip)
+        return unused_budget_mib(scopes, skip, directory)
 
-    peak_file = os.path.join(directory, "peak-%s" % unit)
+    report_file = os.path.join(directory, "peak-%s" % unit)
     if prefix is not None:
-        inside = [sys.executable, os.path.abspath(__file__), "--inside-cap", peak_file, unit, "--"]
+        inside = [sys.executable, os.path.abspath(__file__), "--inside-cap", report_file, unit, "--"]
         command = prefix + inside + command
     else:
         log("no hard cap is available here; the queue and the wait for free memory are the full protection")
 
     child_environ: Dict[str, str] = dict(environ)
     child_environ[ACTIVE_VARIABLE] = "1"
-    child_environ["BOUNDED_RUN_MEMORY_MIB"] = str(budget)
+    child_environ["BOUNDED_RUN_MEMORY_MIB"] = str(limit)
     child_environ["BOUNDED_RUN_CPUS"] = str(cpus)
 
     trackers: List[PeakTracker] = []
@@ -1708,6 +1843,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
         descriptor = _try_lock(run_path)
         if descriptor is not None:
             run_lock.append(descriptor)
+            os.write(descriptor, b"%d\n" % budget)
         start_tracker(pid)
         if scopes is not None and memory_lock:
             if not wait_for_scope(scopes, unit, SCOPE_WAIT_SECONDS):
@@ -1737,6 +1873,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
             waiting.append(write_wait_file(directory, unit, wait_budget, needed, working, options.command))
 
     reported: Optional[int] = None
+    stop_reason: Optional[str] = None
     reservation = reserve(directory, count, needed, exclusive_files, settings.poll_seconds, slots_per_file=settings.slots_per_file)
     try:
         try:
@@ -1757,6 +1894,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
         code, maxrss = run_command(command, child_environ, on_start)
         tracked = trackers[0].finish() if trackers else None
         held = trackers[0].held if trackers else None
+        average = trackers[0].average if trackers else None
     finally:
         unlock_memory()
         if run_lock:
@@ -1767,24 +1905,32 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Tuple[int, int
         while run_lock:
             os.close(run_lock.pop())
         if capped:
-            reported = read_peak_file(peak_file)
+            reported, stop_reason = read_cap_report(report_file)
         while waiting:
             remove_wait_file(directory, unit, waiting.pop())
         reservation.release()
 
     exact = reported is not None
     peak = max(reported or tracked or 0, rusage_peak_mib(maxrss))
-    log("budget %d MiB, peak %d MiB (%s), held %s, exit %d" % (
-        budget, peak, "cgroup" if exact else "sampled, approximate", "-" if held is None else "%d MiB (sampled)" % held, code))
-    if capped and code == 137:
-        log("the command was killed; if the peak is near the budget, the hard cap stopped it")
-    suggested = suggested_budget_mib(peak, not exact, held)
+    log("budget %d MiB, limit %d MiB, average %s, peak %d MiB (%s), held %s, exit %d" % (
+        budget, limit, "-" if average is None else "%d MiB" % average, peak, "cgroup" if exact else "sampled, approximate",
+        "-" if held is None else "%d MiB (sampled)" % held, code))
+    larger = next_sizes(budget, limit, most) if stop_reason == "limit" else None
+    if stop_reason == "limit":
+        log("over-limit budget=%dM limit=%dM next-budget=%s next-limit=%s" % (
+            (budget, limit) + (("%dM" % larger[0], "%dM" % larger[1]) if larger is not None else ("-", "-"))))
+    elif stop_reason == "machine":
+        log("machine-full budget=%dM limit=%dM" % (budget, limit))
+    elif capped and code == 137 and not exact:
+        log("the command was killed; if the peak is near the limit, the hard cap stopped it")
+    suggested_budget = suggested_budget_mib(average, peak)
+    suggested_limit = suggested_limit_mib(suggested_budget, peak, not exact, held)
+    log("suggested budget %d MiB, limit %d MiB" % (suggested_budget, suggested_limit))
     if options.measure:
-        log("suggested budget %d MiB" % suggested)
-        log("row label=%s cpus=%s budget=%dM peak=%dM held=%s exact=%s exit=%d" % (
-            options.label or "-", options.cpus if options.cpus is not None else "-", suggested, peak,
-            "-" if held is None else "%dM" % held, "yes" if exact else "no", code))
-    return code, suggested
+        log("row label=%s cpus=%s budget=%dM limit=%dM average=%s peak=%dM held=%s exact=%s exit=%d" % (
+            options.label or "-", options.cpus if options.cpus is not None else "-", suggested_budget, suggested_limit,
+            "-" if average is None else "%dM" % average, peak, "-" if held is None else "%dM" % held, "yes" if exact else "no", code))
+    return Outcome(code, suggested_budget, suggested_limit, larger)
 
 
 def check(
@@ -1815,7 +1961,7 @@ def check(
     if read_outstanding is None:
         # A wrapper that starts on its own counts every bounded scope, also the one that this check runs in.
         def read_outstanding() -> Optional[int]:
-            return None if scopes is None else unused_budget_mib(scopes, ())
+            return None if scopes is None else unused_budget_mib(scopes, (), directory)
 
     if settings.free_mib is None:
         before = read_outstanding()
@@ -1837,7 +1983,7 @@ def check(
         machine, "-" if used is None else used, spare, "-" if used is None else max(0, machine - spare - used),
         "free" if line is not None else "busy",
         "-" if available is None else "%dM" % largest_fit_mib(available, outstanding, settings.total_mib, most)))
-    for held in held_commands(scopes, ()) if scopes is not None else []:
+    for held in held_commands(scopes, (), directory) if scopes is not None else []:
         log("check held " + held)
     for waiter in memory_waiters(directory):
         log("check waiting " + waiter)

@@ -172,7 +172,7 @@ Append the body of [the user template](templates/user.md) to your user instructi
 
 Start a fresh session in another project and ask which skill to load before planning a feature. Expect `feature-dev-workflow:planning-a-feature` unless the project specifies another skill. Antigravity CLI and Gemini CLI list the skill as `planning-a-feature`, without the prefix. All hosts use the same templates. Update pasted blocks when the templates change.
 
-Keep project memory on to get the most from `bounding-heavy-commands`. In Claude Code that is auto memory, which is on by default. The skill saves the measured memory budget and the bounded command line of each heavy command there, so a later session starts with them. With memory off, each session measures the commands again, and each first measurement holds the default budget, or runs alone in the queue where there is no hard cap, so the sessions wait for each other more often. A command that a session did not measure runs under the default budget, which can be less than the command needs.
+Keep project memory on to get the most from `bounding-heavy-commands`. In Claude Code that is auto memory, which is on by default. The skill saves the measured memory budget, the memory limit, and the bounded command line of each heavy command there, so a later session starts with them. With memory off, each session measures the commands again, and each first measurement holds the default budget, or runs alone in the queue where there is no hard cap, so the sessions wait for each other more often. A command that a session did not measure starts with a budget of 2 GiB and a limit of 4 GiB. When the limit stops it, the session runs it again with two times the memory.
 
 ## Notes
 
