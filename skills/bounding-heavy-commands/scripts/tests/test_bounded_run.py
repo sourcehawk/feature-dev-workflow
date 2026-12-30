@@ -1676,7 +1676,7 @@ class CapTest(unittest.TestCase):
         return found, calls
 
     def test_a_system_with_the_memory_controller_on_cgroup_version_1_has_no_cap(self):
-        for output in ("5:memory:/user.slice\n", "12:cpu,cpuacct:/user.slice\n5:memory:/user.slice\n0::/user.slice/unit-1.scope\n"):
+        for output in ("5:memory:/user.slice\n", "5:cpu,memory:/user.slice\n", "12:cpu,cpuacct:/user.slice\n5:memory:/user.slice\n0::/user.slice/unit-1.scope\n"):
             found, _ = self.probe("linux", "/usr/bin/systemd-run", output=output)
             self.assertIsNone(found, output)
 

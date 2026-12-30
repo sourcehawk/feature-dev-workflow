@@ -989,7 +989,7 @@ def probe_cap(
         return None
     output = done.stdout or ""
     # With the memory controller on cgroup version 1, systemd accepts MemoryMax= for a unit of a user and does not apply it.
-    if any("memory" in line.split(":")[1:2] for line in output.splitlines()):
+    if any("memory" in field.split(",") for line in output.splitlines() for field in line.split(":")[1:2]):
         return None
     return output
 
