@@ -1320,7 +1320,7 @@ class UnusedBudgetTest(unittest.TestCase):
         directory = os.path.join(self.slice, name)
         os.makedirs(directory)
         if budget is not None:
-            Path(self.runs, bounded_run.run_file_name(name[:-len(".scope")])).write_text(str(budget))
+            Path(self.runs, bounded_run.run_file_name(name[:-len(".scope")])).write_text("%d\n" % budget if isinstance(budget, int) else budget)
         if held is not None:
             Path(directory, "memory.stat").write_text("anon %d\n" % (held * 1024 ** 2))
         if limit is not None:
@@ -1334,6 +1334,10 @@ class UnusedBudgetTest(unittest.TestCase):
     def test_counts_the_budget_and_not_the_limit(self):
         self.scope("bounded-run-10-aaaaaa.scope", str(8192 * 1024 ** 2), str(1024 * 1024 ** 2), budget=3072)
         self.assertEqual(self.unused(), 2048)
+
+    def test_counts_the_limit_of_a_command_whose_budget_was_not_written_in_full(self):
+        self.scope("bounded-run-10-aaaaaa.scope", str(4096 * 1024 ** 2), str(1024 * 1024 ** 2), budget="20")
+        self.assertEqual(self.unused(), 3072)
 
     def test_counts_the_limit_of_a_command_that_gives_no_budget(self):
         self.scope("bounded-run-10-aaaaaa.scope", str(4096 * 1024 ** 2), str(1024 * 1024 ** 2), budget="")

@@ -485,7 +485,7 @@ def running_budget_mib(directory: str, unit: str) -> Optional[int]:
     text = _read_text(os.path.join(directory, run_file_name(unit)))
     if text is None:
         return 0
-    return int(text) if text.strip().isdigit() else None
+    return int(text) if text.endswith("\n") and text.strip().isdigit() else None
 
 
 class Reservation:
