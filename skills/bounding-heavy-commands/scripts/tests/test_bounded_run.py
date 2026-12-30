@@ -2717,11 +2717,12 @@ class MeasuredRowTest(unittest.TestCase):
         self.run_bounded(["--memory", "4G"], [(0, 4096)], command=["sh", "-c", "exit 0 # $BOUNDED_RUN_MEMORY_MIB"])
         self.assertIn("suggested budget 4096 MiB, limit 8192 MiB", self.lines)
 
-    def test_a_command_that_was_killed_with_no_report_says_that_the_limit_can_be_the_reason(self):
+    def test_a_command_that_was_killed_for_an_unknown_reason_says_that_the_limit_can_be_the_reason(self):
         killed = "the command was killed; if the peak is near the limit, the hard cap stopped it"
-        self.assertEqual(self.run_capped(["--memory", "1G"], 900, {"anon": 900}, reports=[(None, None)], code=137), 137)
-        self.assertIn(killed, self.lines)
-        del self.lines[:]
+        for report in ((None, None), (900, None)):
+            self.assertEqual(self.run_capped(["--memory", "1G"], 900, {"anon": 900}, reports=[report], code=137), 137)
+            self.assertIn(killed, self.lines, report)
+            del self.lines[:]
         self.run_capped(["--memory", "1G"], 2048, {"anon": 2000}, reports=[(2048, "limit")], code=137)
         self.assertNotIn(killed, self.lines)
 

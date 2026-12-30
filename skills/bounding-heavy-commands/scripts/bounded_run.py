@@ -1953,7 +1953,7 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Outcome:
             (budget, limit) + (("%dM" % larger[0], "%dM" % larger[1]) if larger is not None else ("-", "-"))))
     elif stop_reason == "machine":
         log("machine-full budget=%dM limit=%dM" % (budget, limit))
-    elif capped and code == 137 and not exact:
+    elif capped and code == 137:
         log("the command was killed; if the peak is near the limit, the hard cap stopped it")
     reads_memory = any(MEMORY_VARIABLE in part for part in options.command)
     # Without the cap nothing stops a command at its peak, so only the budget can keep room for it.
