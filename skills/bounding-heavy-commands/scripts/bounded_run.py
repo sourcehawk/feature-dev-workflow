@@ -47,7 +47,8 @@ A run without --cpus gets half of the processors of the machine, rounded
 down and at least 1. The command reads its processors in BOUNDED_RUN_CPUS,
 and the hard cap, where it is available, holds the command to them.
 
-The command reads its limit in BOUNDED_RUN_MEMORY_MIB.
+The command reads its limit in BOUNDED_RUN_MEMORY_MIB, or its budget where
+the hard cap is not available.
 
 Each run prints the budget and the limit that fit what it used. A measurement
 also prints one row line on the error stream, in a fixed form:
@@ -55,9 +56,11 @@ also prints one row line on the error stream, in a fixed form:
   bounded-run: row label=NAME cpus=N budget=<n>M limit=<n>M average=<n>M|- peak=<n>M held=<n>M|- exact=yes|no exit=CODE
 
 budget and limit are the suggested ones. The budget follows the average, or
-the peak without the hard cap, and the limit follows the peak. held is the
-sampled peak of the memory that the kernel cannot take back at once under
-the hard cap, or '-' without it.
+the peak without the hard cap or when average is '-', and the limit follows
+the peak. When the limit stopped the command, they are the next sizes. When
+the command line names BOUNDED_RUN_MEMORY_MIB, they are never more than the
+memory that the variable gave. held is the sampled peak of the memory that
+the kernel cannot take back at once under the hard cap, or '-' without it.
 average is the average of the samples of that memory, or of all memory of
 the command without the hard cap.
 A '-' in place of the label or of cpus stands for an option that the call did
@@ -67,9 +70,9 @@ list, the largest first. The largest runs with --memory and --limit. Without
 available, and alone in the queue where it is not. A row that its limit
 stopped runs again with the next sizes. Each smaller one runs with the
 suggested sizes of the one before it, or with the sizes of the one before it
-when that run did not exit 0. A row that stops with the no-memory line ends the list
-with exit code 75. Otherwise the exit code is the first exit code that is not
-0.
+when that run did not exit 0 or the kernel stopped a process of it. A row
+that stops with the no-memory line ends the list with exit code 75.
+Otherwise the exit code is the first exit code that is not 0.
 
 --check runs no command and holds no lock when it returns. Its exit code is 0.
 It prints the state of the queue at that moment, one held line for each
@@ -85,7 +88,7 @@ for each bounded command that waits for memory, and one line for each
 A '-' stands for a value that the check cannot read or count here. used is
 the memory that the kernel cannot take back at once. unused is the part of
 their budgets that the running commands do not use now. A held line with
-budget=0M is a process that a command left behind when it ended. cpus is
+budget=0M can be a process that a command left behind when it ended. cpus is
 the processors of the machine. cpus-used is the sum of the processors that
 the running bounded commands may use, and the cpus of a held line is the
 part of one command. cpus-headroom is the processors kept for the programs
@@ -149,6 +152,7 @@ PREFIX = "bounded-run"
 EXIT_WRAPPER = 125
 EXIT_NO_MEMORY = 75
 ACTIVE_VARIABLE = "BOUNDED_RUN_ACTIVE"
+MEMORY_VARIABLE = "BOUNDED_RUN_MEMORY_MIB"
 VALUE_OPTIONS = ("--memory", "--limit", "--cpus", "--exclusive", "--measure-rows", "--label")
 SLOT_MIB = 256
 # Wrappers of version 0.12.0 and older can run now too. They lock one slot file for each 2048 MiB.
@@ -1728,7 +1732,7 @@ class Outcome(NamedTuple):
     """The result of one run: its exit code and the suggested sizes in MiB.
 
     next_sizes is the budget and the limit for the next run when the limit stopped this one and the queue has more, else None.
-    stopped is True when the kernel stopped a process of the command for memory, so the sizes can be too small.
+    When stopped is True, the kernel stopped a process of the command for memory, so the sizes can be too small.
     """
     code: int
     budget_mib: int
@@ -1813,7 +1817,9 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Outcome:
 
     child_environ: Dict[str, str] = dict(environ)
     child_environ[ACTIVE_VARIABLE] = "1"
-    child_environ["BOUNDED_RUN_MEMORY_MIB"] = str(limit)
+    # Without the cap nothing stops a command that uses more than its budget.
+    told = limit if capped else min(budget, limit)
+    child_environ[MEMORY_VARIABLE] = str(told)
     child_environ["BOUNDED_RUN_CPUS"] = str(cpus)
 
     trackers: List[PeakTracker] = []
@@ -1946,6 +1952,12 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Outcome:
     suggested_budget = suggested_budget_mib(average if capped else None, peak, not exact)
     # The sampled peak of the held memory can miss the short peak that needed the larger limit.
     suggested_limit = max(suggested_limit_mib(suggested_budget, peak, not exact, held), options.least_limit_mib)
+    if stop_reason == "limit":
+        suggested_budget, suggested_limit = larger or (budget, limit)
+    elif any(MEMORY_VARIABLE in part for part in options.command):
+        # Such a command can use all that the variable gives, so larger sizes make the next run use more again.
+        suggested_limit = min(suggested_limit, told)
+        suggested_budget = min(suggested_budget, suggested_limit)
     log("suggested budget %d MiB, limit %d MiB" % (suggested_budget, suggested_limit))
     if options.measure:
         log("row label=%s cpus=%s budget=%dM limit=%dM average=%s peak=%dM held=%s exact=%s exit=%d" % (
