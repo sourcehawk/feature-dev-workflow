@@ -1675,6 +1675,11 @@ class CapTest(unittest.TestCase):
         )
         return found, calls
 
+    def test_a_system_with_the_memory_controller_on_cgroup_version_1_has_no_cap(self):
+        for output in ("5:memory:/user.slice\n", "12:cpu,cpuacct:/user.slice\n5:memory:/user.slice\n0::/user.slice/unit-1.scope\n"):
+            found, _ = self.probe("linux", "/usr/bin/systemd-run", output=output)
+            self.assertIsNone(found, output)
+
     def test_the_probe_gives_the_cgroup_of_its_scope(self):
         found, calls = self.probe("linux", "/usr/bin/systemd-run", output="0::/app.slice/unit-1.scope\n")
         self.assertEqual(found, "0::/app.slice/unit-1.scope\n")
@@ -2706,7 +2711,11 @@ class MeasuredRowTest(unittest.TestCase):
 
     def test_without_the_cap_the_suggested_budget_of_a_command_that_reads_its_memory_covers_its_peak(self):
         self.run_bounded(["--memory", "1G"], [(0, 4000)], command=["sh", "-c", "exit 0 # $BOUNDED_RUN_MEMORY_MIB"])
-        self.assertIn("suggested budget 6144 MiB, limit 12288 MiB", self.lines)
+        self.assertIn("suggested budget 4096 MiB, limit 8192 MiB", self.lines)
+
+    def test_without_the_cap_the_suggested_budget_of_a_command_that_uses_all_it_was_given_does_not_grow(self):
+        self.run_bounded(["--memory", "4G"], [(0, 4096)], command=["sh", "-c", "exit 0 # $BOUNDED_RUN_MEMORY_MIB"])
+        self.assertIn("suggested budget 4096 MiB, limit 8192 MiB", self.lines)
 
     def test_a_command_that_was_killed_with_no_report_says_that_the_limit_can_be_the_reason(self):
         killed = "the command was killed; if the peak is near the limit, the hard cap stopped it"

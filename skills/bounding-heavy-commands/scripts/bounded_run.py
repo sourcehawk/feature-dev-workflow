@@ -7,10 +7,10 @@ Usage: bounded_run.py [--memory SIZE] [--limit SIZE] [--cpus N] [--exclusive NAM
 
 --memory is the budget: the memory that the command holds in the queue. The
 command can use more for a time. --limit is the hard cap: where it is
-available, the kernel stops the command when it needs more. A run without
---memory has a budget of 2048M, or of its --limit when that is less. A run
-without --limit has a limit of twice its budget. Neither is ever more than
-the memory of the queue.
+available, the kernel stops the command when it needs more. Except for a
+measurement without the hard cap, a run without --memory has a budget of
+2048M, or of its --limit when that is less. A run without --limit has a limit
+of twice its budget. Neither is ever more than the memory of the queue.
 
 The exit code is the exit code of the command. Exit code 125 means that this
 script failed before the command gave a result. Exit code 75 with the line
@@ -987,7 +987,11 @@ def probe_cap(
         return None
     if done.returncode != 0:
         return None
-    return done.stdout or ""
+    output = done.stdout or ""
+    # With the memory controller on cgroup version 1, systemd accepts MemoryMax= for a unit of a user and does not apply it.
+    if any("memory" in line.split(":")[1:2] for line in output.splitlines()):
+        return None
+    return output
 
 
 def choose_cap_prefix(
@@ -1951,13 +1955,17 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Outcome:
         log("machine-full budget=%dM limit=%dM" % (budget, limit))
     elif capped and code == 137 and not exact:
         log("the command was killed; if the peak is near the limit, the hard cap stopped it")
+    reads_memory = any(MEMORY_VARIABLE in part for part in options.command)
     # Without the cap nothing stops a command at its peak, so only the budget can keep room for it.
     suggested_budget = suggested_budget_mib(average if capped else None, peak, not exact)
+    if reads_memory and not capped:
+        # Such a command can use all that the variable gives, so a margin makes the budget grow with each run.
+        suggested_budget = min(suggested_budget, max(told, math.ceil(peak / BUDGET_STEP_MIB) * BUDGET_STEP_MIB))
     # The sampled peak of the held memory can miss the short peak that needed the larger limit.
     suggested_limit = max(suggested_limit_mib(suggested_budget, peak, not exact, held), options.least_limit_mib)
     if stop_reason == "limit":
         suggested_budget, suggested_limit = larger or (budget, limit)
-    elif capped and any(MEMORY_VARIABLE in part for part in options.command):
+    elif reads_memory and capped:
         # Such a command can use all that the variable gives, so larger sizes make the next run use more again.
         suggested_limit = min(suggested_limit, limit)
         suggested_budget = min(suggested_budget, suggested_limit)
