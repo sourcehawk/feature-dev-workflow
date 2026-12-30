@@ -1315,11 +1315,12 @@ class UnusedBudgetTest(unittest.TestCase):
         os.makedirs(self.slice)
         os.makedirs(self.runs)
 
-    def scope(self, name, limit, current, budget=None, held=None):
+    def scope(self, name, limit, current, budget="", held=None):
+        """Makes a scope. Its run file holds budget, "" as an older wrapper leaves it, or does not exist with None."""
         directory = os.path.join(self.slice, name)
         os.makedirs(directory)
         if budget is not None:
-            Path(self.runs, bounded_run.run_file_name(name[:-len(".scope")])).write_text("%d\n" % budget)
+            Path(self.runs, bounded_run.run_file_name(name[:-len(".scope")])).write_text(str(budget))
         if held is not None:
             Path(directory, "memory.stat").write_text("anon %d\n" % (held * 1024 ** 2))
         if limit is not None:
@@ -1335,9 +1336,12 @@ class UnusedBudgetTest(unittest.TestCase):
         self.assertEqual(self.unused(), 2048)
 
     def test_counts_the_limit_of_a_command_that_gives_no_budget(self):
-        self.scope("bounded-run-10-aaaaaa.scope", str(4096 * 1024 ** 2), str(1024 * 1024 ** 2))
-        Path(self.runs, bounded_run.run_file_name("bounded-run-10-aaaaaa")).write_text("")
+        self.scope("bounded-run-10-aaaaaa.scope", str(4096 * 1024 ** 2), str(1024 * 1024 ** 2), budget="")
         self.assertEqual(self.unused(), 3072)
+
+    def test_a_process_that_an_ended_command_left_running_adds_nothing(self):
+        self.scope("bounded-run-10-aaaaaa.scope", str(4096 * 1024 ** 2), str(1024 * 1024 ** 2), budget=None)
+        self.assertEqual(self.unused(), 0)
 
     def test_file_cache_that_the_kernel_can_take_back_does_not_use_the_budget(self):
         self.scope("bounded-run-10-aaaaaa.scope", str(8192 * 1024 ** 2), str(3000 * 1024 ** 2), budget=3072, held=1024)
@@ -1445,6 +1449,7 @@ class HeldCommandTest(unittest.TestCase):
         Path(directory, "memory.max").write_text(limit + "\n")
         Path(directory, "memory.current").write_text(current + "\n")
         Path(directory, "cgroup.procs").write_text("".join(pid + "\n" for pid in pids))
+        Path(self.runs, bounded_run.run_file_name(name[:-len(".scope")])).write_text("")
 
     def process(self, pid, arguments, start_ticks=5000, cwd="/work/project"):
         directory = os.path.join(self.proc, str(pid))
@@ -1472,6 +1477,12 @@ class HeldCommandTest(unittest.TestCase):
         self.process(100, self.inside("tool"))
         Path(self.runs, bounded_run.run_file_name("bounded-run-100-aaaaaa")).write_text("1536\n")
         self.assertIn(" budget=1536M limit=4096M used=1024M ", self.held()[0])
+
+    def test_a_process_that_an_ended_command_left_running_holds_no_budget(self):
+        self.scope("bounded-run-100-aaaaaa.scope")
+        self.process(100, ["daemon"])
+        os.unlink(os.path.join(self.runs, bounded_run.run_file_name("bounded-run-100-aaaaaa")))
+        self.assertIn(" budget=0M limit=4096M used=1024M ", self.held()[0])
 
     def test_a_scope_with_no_budget_gives_a_dash(self):
         self.scope("bounded-run-100-aaaaaa.scope", limit="max")
@@ -1746,10 +1757,11 @@ class MeasurementTest(unittest.TestCase):
         self.assertEqual(bounded_run.rusage_peak_mib(2048 * 1024 * 1024, platform="darwin"), 2048)
 
     def test_the_suggested_budget_is_the_average_with_a_margin(self):
-        self.assertEqual(bounded_run.suggested_budget_mib(800, 4000), 1024)
+        self.assertEqual(bounded_run.suggested_budget_mib(800, 4000, approximate=True), 1024)
 
     def test_without_an_average_the_suggested_budget_comes_from_the_peak(self):
-        self.assertEqual(bounded_run.suggested_budget_mib(None, 4000), 5120)
+        self.assertEqual(bounded_run.suggested_budget_mib(None, 1000, approximate=False), 1280)
+        self.assertEqual(bounded_run.suggested_budget_mib(None, 1000, approximate=True), 1536)
 
     def test_the_suggested_limit_has_a_margin_above_the_peak(self):
         self.assertEqual(bounded_run.suggested_limit_mib(256, 4000, approximate=False), 5120)
@@ -2551,6 +2563,7 @@ class MeasuredRowTest(unittest.TestCase):
             "BOUNDED_RUN_FREE_MIB": "1048576",
         })
         self.runs = []
+        del bounded_run._stopped_by[:]
 
     def run_bounded(self, arguments, answers):
         remaining = list(answers)
@@ -2570,7 +2583,7 @@ class MeasuredRowTest(unittest.TestCase):
 
     def test_a_measurement_prints_one_row_line(self):
         self.assertEqual(self.run_bounded(["--measure", "--cpus", "4", "--label", "unit-tests"], [(0, 1000)]), 0)
-        self.assertEqual(self.row_lines(), ["row label=unit-tests cpus=4 budget=1280M limit=2560M average=- peak=1000M held=- exact=no exit=0"])
+        self.assertEqual(self.row_lines(), ["row label=unit-tests cpus=4 budget=1536M limit=3072M average=- peak=1000M held=- exact=no exit=0"])
 
     def test_a_run_without_cpus_gets_half_the_processors_rounded_down_and_at_least_one(self):
         for machine, expected in ((16, 8), (7, 3), (1, 1)):
@@ -2592,8 +2605,11 @@ class MeasuredRowTest(unittest.TestCase):
         self.run_bounded(["--measure"], [(3, 100)])
         self.assertEqual(self.row_lines(), ["row label=- cpus=- budget=256M limit=512M average=- peak=100M held=- exact=no exit=3"])
 
-    def run_capped(self, arguments, peak_mib, stat, reason=None):
-        """Runs bounded() as if under the hard cap, with a cgroup of fake files whose memory.stat holds stat in MiB."""
+    def run_capped(self, arguments, peak_mib, stat, reason=None, reports=None):
+        """Runs bounded() as if under the hard cap, with a cgroup of fake files whose memory.stat holds stat in MiB.
+
+        reports holds the peak and the stop reason of each run, in place of peak_mib and reason for each.
+        """
         cgroup = os.path.join(self.base.name, "cgroup")
         os.makedirs(cgroup, exist_ok=True)
         Path(cgroup, "memory.peak").write_text("%d\n" % (peak_mib * 1024 * 1024))
@@ -2609,7 +2625,7 @@ class MeasuredRowTest(unittest.TestCase):
         with mock.patch.object(bounded_run, "run_command", fake_run_command), \
                 mock.patch.object(bounded_run, "choose_cap_prefix", return_value=(["true"], "")), \
                 mock.patch.object(bounded_run, "cgroup_directory", return_value=cgroup), \
-                mock.patch.object(bounded_run, "read_cap_report", return_value=(peak_mib, reason)):
+                mock.patch.object(bounded_run, "read_cap_report", side_effect=reports or (lambda path: (peak_mib, reason))):
             return bounded_run.bounded(options, environ)
 
     def test_a_capped_command_whose_peak_is_mostly_file_cache_gets_a_budget_from_its_held_memory(self):
@@ -2628,7 +2644,7 @@ class MeasuredRowTest(unittest.TestCase):
     def test_a_run_that_does_not_measure_prints_the_suggested_sizes_and_no_row_line(self):
         self.run_bounded(["--memory", "2G"], [(0, 1000)])
         self.assertEqual(self.row_lines(), [])
-        self.assertIn("suggested budget 1280 MiB, limit 2560 MiB", self.lines)
+        self.assertIn("suggested budget 1536 MiB, limit 3072 MiB", self.lines)
 
     def test_a_command_that_its_limit_stopped_gets_the_sizes_for_the_next_run(self):
         self.run_capped(["--memory", "1G", "--limit", "3G"], 3072, {"anon": 3000}, reason="limit")
@@ -2662,31 +2678,67 @@ class MeasuredRowTest(unittest.TestCase):
             (8, None, None), (8, "4096M", "8192M"), (8, "8192M", "16384M"), (4, "1024M", "3072M"),
         ])
 
+    def test_a_row_that_its_limit_stopped_runs_again_when_the_command_exits_as_after_a_signal(self):
+        answers = [bounded_run.Outcome(143, 9999, 9999, (4096, 8192)), bounded_run.Outcome(0, 1024, 8192, None)]
+        with mock.patch.object(bounded_run, "bounded_once", side_effect=answers) as once:
+            self.assertEqual(self.run_bounded(["--measure-rows", "8"], []), 0)
+        self.assertEqual(once.call_count, 2)
+
+    def test_a_row_that_a_stop_signal_ended_at_its_limit_does_not_run_again(self):
+        def once(options, environ):
+            bounded_run._note_stop(signal.SIGTERM)
+            return bounded_run.Outcome(143, 9999, 9999, (4096, 8192))
+
+        self.addCleanup(bounded_run._stopped_by.clear)
+        with mock.patch.object(bounded_run, "bounded_once", side_effect=once) as calls:
+            self.assertEqual(self.run_bounded(["--measure-rows", "8,4"], []), 143)
+        self.assertEqual(calls.call_count, 1)
+
+    def test_a_row_that_needed_a_larger_limit_suggests_at_least_that_limit(self):
+        reports = [(2048, "limit"), (3000, None)]
+        self.run_capped(["--measure-rows", "8", "--memory", "1G"], 3000, {"anon": 500}, reports=reports)
+        self.assertEqual([line.split()[3:5] for line in self.row_lines()], [["budget=768M", "limit=1536M"], ["budget=768M", "limit=4096M"]])
+
+    def test_a_run_file_that_cannot_be_written_does_not_stop_the_command(self):
+        with mock.patch.object(bounded_run.os, "write", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            self.assertEqual(self.run_capped(["--memory", "1G"], 500, {"anon": 500}), 0)
+
+    def test_a_row_with_a_stopped_process_does_not_give_its_sizes_to_the_next_row(self):
+        runs = []
+
+        def once(options, environ):
+            runs.append((options.cpus, options.memory, options.limit))
+            return bounded_run.Outcome(0, 256, 512, None, stopped=len(runs) == 1)
+
+        with mock.patch.object(bounded_run, "bounded_once", once):
+            self.run_bounded(["--measure-rows", "8,4,2", "--memory", "3G", "--limit", "5G"], [])
+        self.assertEqual(runs, [(8, "3G", "5G"), (4, "3G", "5G"), (2, "256M", "512M")])
+
     def test_rows_run_largest_first_and_each_smaller_row_gets_the_budget_of_the_row_before_it(self):
         code = self.run_bounded(["--measure-rows", "2,8,4", "--label", "build"], [(0, 1000), (0, 500), (0, 200)])
         self.assertEqual(code, 0)
         # The first row has no budget yet and no cap, so it holds the whole queue of 8192 MiB.
-        self.assertEqual(self.runs, [(8, 8192), (4, 2560), (2, 1536)])
+        self.assertEqual(self.runs, [(8, 8192), (4, 3072), (2, 1536)])
         self.assertEqual(self.row_lines(), [
-            "row label=build cpus=8 budget=1280M limit=2560M average=- peak=1000M held=- exact=no exit=0",
+            "row label=build cpus=8 budget=1536M limit=3072M average=- peak=1000M held=- exact=no exit=0",
             "row label=build cpus=4 budget=768M limit=1536M average=- peak=500M held=- exact=no exit=0",
-            "row label=build cpus=2 budget=256M limit=512M average=- peak=200M held=- exact=no exit=0",
+            "row label=build cpus=2 budget=512M limit=1024M average=- peak=200M held=- exact=no exit=0",
         ])
 
     def test_the_largest_row_runs_with_the_given_memory(self):
         self.run_bounded(["--measure-rows", "8,4", "--memory", "4G"], [(0, 1000), (0, 500)])
-        self.assertEqual(self.runs, [(8, 8192), (4, 2560)])
+        self.assertEqual(self.runs, [(8, 8192), (4, 3072)])
 
     def test_the_row_after_a_failed_row_gets_the_budget_of_the_failed_row(self):
         code = self.run_bounded(["--measure-rows", "8,4,2"], [(1, 300), (0, 1000), (2, 100)])
         self.assertEqual(code, 1)
-        self.assertEqual(self.runs, [(8, 8192), (4, 8192), (2, 2560)])
+        self.assertEqual(self.runs, [(8, 8192), (4, 8192), (2, 3072)])
         self.assertEqual([line.split()[-1] for line in self.row_lines()], ["exit=1", "exit=0", "exit=2"])
 
     def test_a_row_that_a_stop_signal_ended_ends_the_rows(self):
         code = self.run_bounded(["--measure-rows", "8,4,2"], [(0, 1000), (130, 100), (0, 100)])
         self.assertEqual(code, 130)
-        self.assertEqual(self.runs, [(8, 8192), (4, 2560)])
+        self.assertEqual(self.runs, [(8, 8192), (4, 3072)])
         self.assertEqual(len(self.row_lines()), 2)
 
     def test_a_stop_signal_after_a_failed_row_keeps_the_first_exit_code(self):
@@ -2798,6 +2850,9 @@ class FirstMeasurementTest(unittest.TestCase):
     def test_the_limit_is_never_more_than_the_queue(self):
         self.assertEqual(self.run_bounded(["--memory", "12G"], ""), [[6, 16384, 16384]])
         self.assertEqual(self.run_bounded(["--memory", "4G", "--limit", "64G"], ""), [[2, 16384, 16384]])
+
+    def test_a_first_measurement_without_the_cap_gives_the_command_the_given_limit(self):
+        self.assertEqual(self.run_bounded(["--measure", "--limit", "4G"], None), [[8, 4096, None]])
 
     def test_a_limit_below_the_given_budget_is_an_error(self):
         with self.assertRaisesRegex(bounded_run.WrapperError, "--limit"):
