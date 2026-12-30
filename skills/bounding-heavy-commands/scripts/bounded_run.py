@@ -8,8 +8,9 @@ Usage: bounded_run.py [--memory SIZE] [--limit SIZE] [--cpus N] [--exclusive NAM
 --memory is the budget: the memory that the command holds in the queue. The
 command can use more for a time. --limit is the hard cap: where it is
 available, the kernel stops the command when it needs more. A run without
---memory has a budget of 2048M. A run without --limit has a limit of twice
-its budget. Neither is ever more than the memory of the queue.
+--memory has a budget of 2048M, or of its --limit when that is less. A run
+without --limit has a limit of twice its budget. Neither is ever more than
+the memory of the queue.
 
 The exit code is the exit code of the command. Exit code 125 means that this
 script failed before the command gave a result. Exit code 75 with the line
@@ -47,8 +48,8 @@ A run without --cpus gets half of the processors of the machine, rounded
 down and at least 1. The command reads its processors in BOUNDED_RUN_CPUS,
 and the hard cap, where it is available, holds the command to them.
 
-The command reads its limit in BOUNDED_RUN_MEMORY_MIB, or its budget where
-the hard cap is not available.
+The command reads its limit in BOUNDED_RUN_MEMORY_MIB, or, where the hard cap
+is not available, the smaller of its budget and its limit.
 
 Each run prints the budget and the limit that fit what it used. A measurement
 also prints one row line on the error stream, in a fixed form:
@@ -57,10 +58,12 @@ also prints one row line on the error stream, in a fixed form:
 
 budget and limit are the suggested ones. The budget follows the average, or
 the peak without the hard cap or when average is '-', and the limit follows
-the peak. When the limit stopped the command, they are the next sizes. When
-the command line names BOUNDED_RUN_MEMORY_MIB, they are never more than the
-memory that the variable gave. held is the sampled peak of the memory that
-the kernel cannot take back at once under the hard cap, or '-' without it.
+the peak. When the limit stopped the command, they are the next sizes, or the
+sizes of this run when the next sizes are '-'. When the command line names
+BOUNDED_RUN_MEMORY_MIB and the limit did not stop the command, they are never
+more than the limit of the run under the hard cap. held is the sampled peak
+of the memory that the kernel cannot take back at once under the hard cap,
+or '-' without it.
 average is the average of the samples of that memory, or of all memory of
 the command without the hard cap.
 A '-' in place of the label or of cpus stands for an option that the call did
@@ -1954,9 +1957,9 @@ def bounded_once(options: Options, environ: Mapping[str, str]) -> Outcome:
     suggested_limit = max(suggested_limit_mib(suggested_budget, peak, not exact, held), options.least_limit_mib)
     if stop_reason == "limit":
         suggested_budget, suggested_limit = larger or (budget, limit)
-    elif any(MEMORY_VARIABLE in part for part in options.command):
+    elif capped and any(MEMORY_VARIABLE in part for part in options.command):
         # Such a command can use all that the variable gives, so larger sizes make the next run use more again.
-        suggested_limit = min(suggested_limit, told)
+        suggested_limit = min(suggested_limit, limit)
         suggested_budget = min(suggested_budget, suggested_limit)
     log("suggested budget %d MiB, limit %d MiB" % (suggested_budget, suggested_limit))
     if options.measure:

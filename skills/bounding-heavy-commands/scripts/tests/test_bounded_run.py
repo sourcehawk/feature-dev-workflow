@@ -2565,7 +2565,7 @@ class MeasuredRowTest(unittest.TestCase):
         self.runs = []
         del bounded_run._stopped_by[:]
 
-    def run_bounded(self, arguments, answers):
+    def run_bounded(self, arguments, answers, command=(sys.executable, "-c", "pass")):
         remaining = list(answers)
 
         def fake_run_command(command, environ, on_start=None):
@@ -2573,7 +2573,7 @@ class MeasuredRowTest(unittest.TestCase):
             code, peak_mib = remaining.pop(0)
             return code, peak_mib * 1024
 
-        options = bounded_run.parse_arguments(arguments + ["--", sys.executable, "-c", "pass"])
+        options = bounded_run.parse_arguments(arguments + ["--"] + list(command))
         with mock.patch.object(bounded_run, "run_command", fake_run_command), \
                 mock.patch.object(bounded_run, "rusage_peak_mib", side_effect=lambda maxrss: maxrss // 1024):
             return bounded_run.bounded(options, self.environ)
@@ -2605,7 +2605,7 @@ class MeasuredRowTest(unittest.TestCase):
         self.run_bounded(["--measure"], [(3, 100)])
         self.assertEqual(self.row_lines(), ["row label=- cpus=- budget=256M limit=512M average=- peak=100M held=- exact=no exit=3"])
 
-    def run_capped(self, arguments, peak_mib, stat, reason=None, reports=None, command=(sys.executable, "-c", "pass")):
+    def run_capped(self, arguments, peak_mib, stat, reason=None, reports=None, command=(sys.executable, "-c", "pass"), code=0):
         """Runs bounded() as if under the hard cap, with a cgroup of fake files whose memory.stat holds stat in MiB.
 
         reports holds the peak and the stop reason of each run, in place of peak_mib and reason for each.
@@ -2619,7 +2619,7 @@ class MeasuredRowTest(unittest.TestCase):
 
         def fake_run_command(command, environ, on_start=None):
             on_start(os.getpid())
-            return 0, 0
+            return code, 0
 
         options = bounded_run.parse_arguments(arguments + ["--"] + list(command))
         with mock.patch.object(bounded_run, "run_command", fake_run_command), \
@@ -2703,6 +2703,18 @@ class MeasuredRowTest(unittest.TestCase):
         command = "exit 0 # $BOUNDED_RUN_MEMORY_MIB"
         self.run_capped(["--measure-rows", "8,4", "--memory", "2G"], 4000, {"anon": 3900}, command=["sh", "-c", command])
         self.assertEqual([line.split()[3:5] for line in self.row_lines()], [["budget=4096M", "limit=4096M"]] * 2)
+
+    def test_without_the_cap_the_suggested_budget_of_a_command_that_reads_its_memory_covers_its_peak(self):
+        self.run_bounded(["--memory", "1G"], [(0, 4000)], command=["sh", "-c", "exit 0 # $BOUNDED_RUN_MEMORY_MIB"])
+        self.assertIn("suggested budget 6144 MiB, limit 12288 MiB", self.lines)
+
+    def test_a_command_that_was_killed_with_no_report_says_that_the_limit_can_be_the_reason(self):
+        killed = "the command was killed; if the peak is near the limit, the hard cap stopped it"
+        self.assertEqual(self.run_capped(["--memory", "1G"], 900, {"anon": 900}, reports=[(None, None)], code=137), 137)
+        self.assertIn(killed, self.lines)
+        del self.lines[:]
+        self.run_capped(["--memory", "1G"], 2048, {"anon": 2000}, reports=[(2048, "limit")], code=137)
+        self.assertNotIn(killed, self.lines)
 
     def test_without_the_cap_the_suggested_budget_follows_the_peak_and_not_the_average(self):
         def fake_run_command(command, environ, on_start=None):
